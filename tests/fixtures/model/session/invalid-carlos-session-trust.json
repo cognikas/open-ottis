@@ -1,0 +1,8 @@
+{
+  "_id": "session:fake-builder",
+  "name": "fake-builder",
+  "kind": "claude-code",
+  "trust": "carlos-session",
+  "createdAt": "2026-12-05T13:00:00.000Z",
+  "updatedAt": "2026-12-05T13:00:00.000Z"
+}

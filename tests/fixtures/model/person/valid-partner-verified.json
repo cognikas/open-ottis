@@ -1,0 +1,13 @@
+{
+  "_id": "person:fake-partner",
+  "name": "Fake Partner",
+  "waIds": ["000000000000001@lid", "00000000001@c.us"],
+  "phones": ["+00 000 000 0001"],
+  "role": "partner (fake)",
+  "trust": "allowlisted-person",
+  "excluded": false,
+  "doNotContact": false,
+  "verified": { "method": "otp", "at": "2026-12-05T13:00:00.000Z" },
+  "createdAt": "2026-12-05T13:00:00.000Z",
+  "updatedAt": "2026-12-05T13:00:00.000Z"
+}

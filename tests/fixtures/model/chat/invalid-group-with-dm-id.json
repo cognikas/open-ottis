@@ -1,0 +1,10 @@
+{
+  "_id": "chat:fake-family",
+  "name": "Fake Family",
+  "type": "group",
+  "waIds": ["000000000000001@lid"],
+  "monitoring": { "mode": "address-gated", "watchOnly": false, "triage": "off" },
+  "replyPolicy": "answer-addressed",
+  "createdAt": "2026-12-05T13:00:00.000Z",
+  "updatedAt": "2026-12-05T13:00:00.000Z"
+}

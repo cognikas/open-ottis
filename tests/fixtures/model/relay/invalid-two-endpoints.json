@@ -1,0 +1,10 @@
+{
+  "_id": "relay:20261205-002",
+  "kind": "await-reply",
+  "status": "open",
+  "from": { "personId": "person:fake-partner", "chatId": "chat:fake-family" },
+  "to": { "sessionId": "session:fake-builder" },
+  "summary": "Ambiguous origin",
+  "createdAt": "2026-12-05T13:00:00.000Z",
+  "updatedAt": "2026-12-05T13:00:00.000Z"
+}

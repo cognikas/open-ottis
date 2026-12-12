@@ -1,0 +1,30 @@
+[
+  {
+    "_id": "rule:wa-admin.carlos-session",
+    "action": "wa-admin",
+    "priority": 850,
+    "effect": "allow",
+    "when": {"path": "actor.trust", "op": "eq", "value": "carlos-session"},
+    "reason": "carlos-session",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "guard-send.js ADMIN_TOOLS"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:wa-admin.ask",
+    "action": "wa-admin",
+    "priority": 0,
+    "effect": "ask",
+    "when": {"all": []},
+    "reason": "needs-ok",
+    "obligations": [{"kind": "tell-in-session"}],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "guard-send.js ADMIN_TOOLS"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  }
+]

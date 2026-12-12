@@ -1,0 +1,19 @@
+{
+  "action": "send",
+  "actor": { "kind": "session", "id": "session:fake-builder", "trust": "internal-session", "channel": "a2a", "verified": true },
+  "target": {
+    "kind": "chat",
+    "id": "chat:fake-partner-main",
+    "chat": { "known": true, "type": "dm", "mode": "off", "watchOnly": false, "triage": "off", "replyPolicy": "ask-first", "noLeak": true },
+    "person": { "id": "person:fake-partner", "excluded": false, "doNotContact": false }
+  },
+  "content": { "kind": "file", "hasSecrets": false, "urgent": false },
+  "context": {
+    "now": "2026-12-05T15:00:00.000Z",
+    "localHour": 10,
+    "route": { "id": "route:fake-partner-main--fake-builder", "in": false, "out": true },
+    "grantKinds": ["route"],
+    "ottisRunning": true,
+    "carlosActiveInSession": false
+  }
+}

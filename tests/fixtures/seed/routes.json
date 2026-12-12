@@ -1,0 +1,107 @@
+{
+  "_about": "Fake chat map in the shape of chat-map-routes.json (tests/seed). Every id and number is fake.",
+  "directions": {
+    "in": "chat → session",
+    "out": "session → chat",
+    "both": "both directions"
+  },
+  "ottis": { "number": "+00 000 000 0010", "lid": "000000000000010@lid", "profile": "ottis" },
+  "globalRules": ["Fake global rule: relays are verbatim.", "Never message +00 000 000 0077."],
+  "carlos": {
+    "ids": ["000000000000003@lid", "000000000003@c.us", "000000000000004@lid", "000000000004@c.us"],
+    "numbers": ["+00 000 000 0003 (main)", "+00 000 000 0004 (US / 2nd)"],
+    "rules": ["Fake Carlos rule: both numbers, in English."]
+  },
+  "chats": [
+    {
+      "id": "120363000000000001@g.us",
+      "ids": ["120363000000000001@g.us"],
+      "type": "group",
+      "name": "Fake Family",
+      "kind": "family group",
+      "language": "es",
+      "routes": [
+        {
+          "session": "fake-builder",
+          "direction": "both",
+          "in": "New fake requests only, with a mention and a fake ticket link.",
+          "out": "Results for the requester; Carlos is told.",
+          "grant": "Carlos 18/11 (in session ~20:40; tightened in this group 20:41)"
+        }
+      ],
+      "rules": ["Fake rule: strict no-leak.", "Don't start conversations."]
+    },
+    {
+      "id": "120363000000000002@g.us",
+      "ids": ["120363000000000002@g.us"],
+      "type": "group",
+      "name": "Fake Team",
+      "kind": "work group",
+      "language": "English",
+      "routes": [
+        {
+          "session": "fake-reader (old name)",
+          "direction": "in",
+          "in": "Team messages, verbatim.",
+          "out": null,
+          "grant": "Carlos 4/12 in session (\"allow it to reach fake-reader\")"
+        }
+      ],
+      "rules": []
+    },
+    {
+      "id": "000000000000001@lid",
+      "ids": ["000000000000001@lid", "000000000001@c.us", "000000000000002@lid", "000000000002@c.us"],
+      "type": "dm",
+      "name": "Fake Partner",
+      "role": "fake partner",
+      "numbers": ["+00 000 000 0001 (main)", "+00 000 000 0002 (second)"],
+      "language": "Spanish",
+      "routes": [
+        {
+          "session": "fake-builder",
+          "direction": "both",
+          "in": "Every message from his 2nd number, verbatim",
+          "out": "Text for him, to his 2nd number only",
+          "grant": "Carlos 19/11 (permanent)"
+        },
+        {
+          "session": "fake-reader",
+          "direction": "out",
+          "in": null,
+          "out": "Updates, to both numbers",
+          "grant": "Carlos 31/10"
+        }
+      ],
+      "rules": ["Tell Carlos each time."]
+    },
+    {
+      "id": "000000000000005@lid",
+      "ids": ["000000000000005@lid", "000000000005@c.us"],
+      "type": "dm",
+      "name": "Fake Friend (Friend Full Name)",
+      "role": "friend",
+      "numbers": ["+00 000 000 0005"],
+      "language": "English",
+      "routes": [],
+      "rules": ["Say Ottis is an AI."]
+    },
+    {
+      "id": "000000000000006@lid",
+      "ids": ["000000000000006@lid"],
+      "type": "dm-unmonitored",
+      "name": "Fake Stranger (Somewhere)",
+      "numbers": ["+00 000 000 0006"],
+      "routes": [
+        {
+          "session": "fake-builder",
+          "direction": "out",
+          "in": null,
+          "out": "Fake release notes.",
+          "grant": "Carlos 10/11"
+        }
+      ],
+      "rules": ["Not on the allowlist."]
+    }
+  ]
+}

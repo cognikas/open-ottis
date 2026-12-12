@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ottis:model:session",
+  "title": "Session",
+  "description": "A Claude Code session or another agent that Ottis relays for. Online state is runtime, not stored. Collection: sessions.",
+  "type": "object",
+  "required": ["_id", "name", "kind", "trust", "createdAt", "updatedAt"],
+  "additionalProperties": false,
+  "properties": {
+    "_id": { "$ref": "urn:ottis:model:common#/$defs/sessionId" },
+    "name": { "type": "string", "description": "Name as the agent directory lists it now.", "minLength": 1, "maxLength": 200 },
+    "aliases": {
+      "type": "array",
+      "description": "Earlier names, so a renamed session is still recognised.",
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1, "maxLength": 200 }
+    },
+    "kind": {
+      "description": "ottis: Ottis's own session. claude-code: a peer session on this PC. agent: any other agent.",
+      "enum": ["ottis", "claude-code", "agent"]
+    },
+    "trust": { "enum": ["internal-session", "external"] },
+    "repo": { "type": "string", "description": "Folder or repo it works in.", "maxLength": 300 },
+    "verified": {
+      "type": "object",
+      "description": "Code-verified (signed relays). Keys never live in the database.",
+      "required": ["method", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "method": { "enum": ["hmac-code"] },
+        "at": { "$ref": "urn:ottis:model:common#/$defs/isoDateTime" }
+      }
+    },
+    "lastSeenAt": { "$ref": "urn:ottis:model:common#/$defs/isoDateTime" },
+    "createdAt": { "$ref": "urn:ottis:model:common#/$defs/isoDateTime" },
+    "updatedAt": { "$ref": "urn:ottis:model:common#/$defs/isoDateTime" }
+  }
+}

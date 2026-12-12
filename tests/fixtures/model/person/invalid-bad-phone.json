@@ -1,0 +1,10 @@
+{
+  "_id": "person:fake-partner",
+  "name": "Fake Partner",
+  "waIds": ["000000000000001@lid"],
+  "phones": ["555-0100"],
+  "trust": "allowlisted-person",
+  "excluded": false,
+  "createdAt": "2026-12-05T13:00:00.000Z",
+  "updatedAt": "2026-12-05T13:00:00.000Z"
+}

@@ -1,0 +1,14 @@
+{
+  "_id": "route:fake-family--fake-reader",
+  "chatId": "chat:fake-family",
+  "sessionId": "session:fake-reader",
+  "direction": "in",
+  "in": "Every message, verbatim.",
+  "out": null,
+  "grantId": "grant:20261205-fake-route",
+  "notifyCarlos": false,
+  "status": "closed",
+  "closedAt": "2026-12-05T13:00:00.000Z",
+  "createdAt": "2026-12-05T13:00:00.000Z",
+  "updatedAt": "2026-12-05T13:00:00.000Z"
+}

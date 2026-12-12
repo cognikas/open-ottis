@@ -1,0 +1,18 @@
+{
+  "_id": "rule:wake.named",
+  "action": "wake",
+  "priority": 450,
+  "effect": "allow",
+  "when": {
+    "any": [
+      { "path": "message.text", "op": "matches", "value": "\\b(ottis|fakebot)\\b", "flags": "i" },
+      { "path": "message.mentionsOttis", "op": "eq", "value": true }
+    ]
+  },
+  "reason": "named",
+  "enabled": true,
+  "locked": false,
+  "source": { "from": "config addressPatterns", "grantId": "grant:20261205-fake-monitor" },
+  "createdAt": "2026-12-05T13:00:00.000Z",
+  "updatedAt": "2026-12-05T13:00:00.000Z"
+}

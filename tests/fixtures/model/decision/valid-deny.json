@@ -1,0 +1,11 @@
+{
+  "verdict": "deny",
+  "ruleId": "rule:wake.trivial",
+  "reason": "trivial",
+  "obligations": [],
+  "trace": [
+    { "ruleId": "rule:wake.excluded-person", "priority": 950, "effect": "deny", "matched": false, "why": "actor.excluded eq true: got false" },
+    { "ruleId": "rule:wake.empty", "priority": 700, "effect": "deny", "matched": false, "why": "message.hasText eq false: got true" },
+    { "ruleId": "rule:wake.trivial", "priority": 650, "effect": "deny", "matched": true }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "_id": "rule:wake.trivial",
+  "action": "wake",
+  "priority": 650,
+  "effect": "deny",
+  "when": { "path": "message.trivial", "op": "eq", "value": true },
+  "reason": "trivial",
+  "description": "Emoji, punctuation or laughter only.",
+  "obligations": [],
+  "enabled": true,
+  "locked": false,
+  "source": { "from": "gate.js isTrivial" },
+  "createdAt": "2026-12-05T13:00:00.000Z",
+  "updatedAt": "2026-12-05T13:00:00.000Z"
+}

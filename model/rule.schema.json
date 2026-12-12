@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ottis:model:rule",
+  "title": "Rule",
+  "description": "One policy rule. For an action, the enabled rules are tried by priority (high first), then effect (deny, ask, allow), then _id; the first whose condition holds decides. Collection: rules.",
+  "type": "object",
+  "required": ["_id", "action", "priority", "effect", "when", "reason", "enabled", "locked", "createdAt", "updatedAt"],
+  "additionalProperties": false,
+  "properties": {
+    "_id": { "$ref": "urn:ottis:model:common#/$defs/ruleId" },
+    "action": { "$ref": "urn:ottis:model:common#/$defs/action" },
+    "priority": {
+      "type": "integer",
+      "description": "Convention: 900-1000 floor (exclusions, shutdown, Carlos's own chats); 600-899 filters and identity paths; 300-599 allows from modes, routes and grants; 1-299 other; 0 catch-all.",
+      "minimum": 0,
+      "maximum": 1000
+    },
+    "effect": { "$ref": "urn:ottis:model:common#/$defs/verdict" },
+    "when": { "$ref": "urn:ottis:model:common#/$defs/condition" },
+    "reason": {
+      "type": "string",
+      "description": "Short machine-friendly reason. {{path}} is filled from the request (never from message.text or content).",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "description": { "type": "string", "maxLength": 1000 },
+    "obligations": { "type": "array", "items": { "$ref": "urn:ottis:model:common#/$defs/obligation" } },
+    "enabled": { "type": "boolean" },
+    "locked": { "type": "boolean", "description": "Only Carlos in session may change or disable it." },
+    "source": {
+      "type": "object",
+      "description": "Where the rule came from: today's file, and the grant that holds Carlos's words.",
+      "additionalProperties": false,
+      "properties": {
+        "from": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "grantId": { "$ref": "urn:ottis:model:common#/$defs/grantId" }
+      }
+    },
+    "createdAt": { "$ref": "urn:ottis:model:common#/$defs/isoDateTime" },
+    "updatedAt": { "$ref": "urn:ottis:model:common#/$defs/isoDateTime" }
+  }
+}

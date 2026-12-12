@@ -1,0 +1,58 @@
+[
+  {
+    "_id": "rule:change-config.carlos-session",
+    "action": "change-config",
+    "priority": 850,
+    "effect": "allow",
+    "when": {"path": "actor.trust", "op": "eq", "value": "carlos-session"},
+    "reason": "carlos-session",
+    "obligations": [{"kind": "record-grant"}],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "global rules: config changes need Carlos in session"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:change-config.carlos-whatsapp",
+    "action": "change-config",
+    "priority": 800,
+    "effect": "ask",
+    "when": {"path": "actor.trust", "op": "eq", "value": "carlos-whatsapp"},
+    "reason": "confirm-in-session",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "global rules: config changes need Carlos in session"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:change-config.untrusted",
+    "action": "change-config",
+    "priority": 700,
+    "effect": "deny",
+    "when": {"path": "actor.trust", "op": "in", "value": ["allowlisted-person", "external"]},
+    "reason": "untrusted",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "global rules: allowlist changes need Carlos"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:change-config.ask",
+    "action": "change-config",
+    "priority": 0,
+    "effect": "ask",
+    "when": {"all": []},
+    "reason": "needs-ok",
+    "obligations": [{"kind": "tell-in-session"}],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "global rules: config changes need Carlos in session"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  }
+]

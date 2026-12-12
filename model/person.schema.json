@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ottis:model:person",
+  "title": "Person",
+  "description": "Someone who writes on WhatsApp: Carlos, contacts, group members. Excluded people are stored with waIds only, never named. Collection: persons.",
+  "type": "object",
+  "required": ["_id", "waIds", "trust", "excluded", "createdAt", "updatedAt"],
+  "additionalProperties": false,
+  "properties": {
+    "_id": { "$ref": "urn:ottis:model:common#/$defs/personId" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "waIds": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "urn:ottis:model:common#/$defs/dmWaId" }
+    },
+    "phones": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "urn:ottis:model:common#/$defs/phone" }
+    },
+    "role": { "type": "string", "maxLength": 200 },
+    "language": { "type": "string", "maxLength": 100 },
+    "trust": {
+      "description": "Stored levels only. carlos-whatsapp is unique (one person: Carlos, his verified numbers).",
+      "enum": ["carlos-whatsapp", "allowlisted-person", "external"]
+    },
+    "excluded": { "type": "boolean", "description": "Asked not to be monitored: dropped before the model in every chat." },
+    "doNotContact": { "type": "boolean", "description": "Ottis never sends to this person." },
+    "verified": {
+      "type": "object",
+      "description": "Identity check only; never makes the person's requests Carlos's approval.",
+      "required": ["method", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "method": { "enum": ["otp"] },
+        "at": { "$ref": "urn:ottis:model:common#/$defs/isoDateTime" }
+      }
+    },
+    "createdAt": { "$ref": "urn:ottis:model:common#/$defs/isoDateTime" },
+    "updatedAt": { "$ref": "urn:ottis:model:common#/$defs/isoDateTime" }
+  },
+  "anyOf": [
+    { "type": "object", "properties": { "excluded": { "enum": [false] } } },
+    {
+      "type": "object",
+      "properties": { "excluded": { "enum": [true] } },
+      "not": {
+        "anyOf": [
+          { "type": "object", "required": ["name"], "properties": { "name": {} } },
+          { "type": "object", "required": ["phones"], "properties": { "phones": {} } },
+          { "type": "object", "required": ["role"], "properties": { "role": {} } }
+        ]
+      }
+    }
+  ]
+}

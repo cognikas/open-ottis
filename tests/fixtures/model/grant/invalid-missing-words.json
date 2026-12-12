@@ -1,0 +1,11 @@
+{
+  "_id": "grant:20261205-fake-route",
+  "kind": "route",
+  "by": { "personId": "person:fake-owner", "channel": "session", "at": "2026-12-05T13:00:00.000Z" },
+  "scope": "x",
+  "appliesTo": { "sessionIds": ["session:fake-builder"] },
+  "validFrom": "2026-12-05T13:00:00.000Z",
+  "validUntil": null,
+  "status": "active",
+  "createdAt": "2026-12-05T13:00:00.000Z"
+}

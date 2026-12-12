@@ -1,0 +1,13 @@
+{
+  "_id": "settings:main",
+  "timezone": "Etc/UTC",
+  "ottis": { "sessionId": "session:ottis", "waIds": ["000000000000010@lid"], "phone": "+00 000 000 0010" },
+  "limits": { "perChatPer10Min": 20, "perSenderPer10Min": 10, "globalPerHour": 100 },
+  "batching": { "quietSec": 15, "maxWaitSec": 60 },
+  "followUpWindowSec": 45,
+  "retentionDays": 5,
+  "morningBrief": "07:30",
+  "triage": { "enabled": true, "mode": "shadow" },
+  "guidance": ["Relays are verbatim, with the sender, the origin number and the local time."],
+  "updatedAt": "2026-12-05T13:00:00.000Z"
+}

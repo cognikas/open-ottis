@@ -1,0 +1,30 @@
+[
+  {
+    "_id": "rule:wake.named",
+    "action": "wake",
+    "priority": 450,
+    "effect": "allow",
+    "when": { "any": [{ "path": "message.text", "op": "matches", "value": "\\b(ottis|fakebot)\\b", "flags": "i" }] },
+    "reason": "named",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": { "from": "gate.js addressPatterns (fake)" },
+    "createdAt": "2026-12-05T12:00:00.000Z",
+    "updatedAt": "2026-12-05T12:00:00.000Z"
+  },
+  {
+    "_id": "rule:wake.stale",
+    "action": "wake",
+    "priority": 800,
+    "effect": "deny",
+    "when": { "path": "message.ageSec", "op": "gt", "value": 120 },
+    "reason": "stale",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": { "from": "gate.js maxAgeSec (fake)" },
+    "createdAt": "2026-12-05T12:00:00.000Z",
+    "updatedAt": "2026-12-05T12:00:00.000Z"
+  }
+]

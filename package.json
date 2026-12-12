@@ -1,0 +1,58 @@
+{
+  "name": "ottis",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Ottis: Carlos's WhatsApp assistant (rules, tools, harness). The panel is the workspace package panel/.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@12.26.0+sha512.5b4e5e08e703dcbc8bfe091e747d1cf70b3449d96da39137b050cb4904f3eaa4ce3cf9e45fb09a3290a64f03d8e8b370f95b90ef9a937fd00fb39f83348345a9",
+  "exports": {
+    "./rules": "./rules/index.js",
+    "./auth/tokens": "./auth/tokens.js",
+    "./http/guard": "./http/guard.js",
+    "./db/load-policy": "./db/load-policy.js",
+    "./db/policy-write": "./db/policy-write.js",
+    "./policy/proposals": "./policy/proposals.js",
+    "./db/collections": "./db/collections.js",
+    "./db/panel-collections": "./db/panel-collections.json",
+    "./db/panel-collections.json": "./db/panel-collections.json",
+    "./db/tools-collections": "./db/tools-collections.json",
+    "./db/tools-collections.json": "./db/tools-collections.json",
+    "./scripts/lib/env": "./scripts/lib/env.mjs",
+    "./harness/box": "./harness/box/index.js",
+    "./package.json": "./package.json",
+    "./rules/facts": "./rules/facts.js"
+  },
+  "scripts": {
+    "test": "node --test",
+    "test:db": "node scripts/test-db.mjs",
+    "lint": "eslint --max-warnings 0 .",
+    "typecheck": "pnpm --filter ottis-panel typecheck && tsc --noEmit -p tools",
+    "db:ping": "node scripts/db-ping.mjs",
+    "migrate": "node scripts/migrate.mjs",
+    "seed": "node scripts/seed.mjs",
+    "panel:dev": "pnpm --filter ottis-panel dev",
+    "panel:build": "pnpm --filter ottis-panel build",
+    "panel:bootstrap": "pnpm --filter ottis-panel bootstrap",
+    "prepare": "husky"
+  },
+  "lint-staged": {
+    "*.{js,mjs,cjs,ts,tsx}": "eslint --max-warnings 0 --no-warn-ignored"
+  },
+  "dependencies": {
+    "ajv": "8.20.0",
+    "mongodb": "7.10.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.16.0",
+    "eslint-config-next": "16.5.0",
+    "husky": "9.1.7",
+    "lint-staged": "17.6.3",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0"
+  }
+}

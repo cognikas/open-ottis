@@ -1,0 +1,25 @@
+{
+  "$comment": "Typecheck of the tools service (pnpm typecheck runs it after the panel's). Node runs these files directly (type stripping), so only erasable syntax. The core's JS modules are typed by the panel's declarations (panel/types/ottis-core.d.ts), one copy for both; @types/node comes from the panel's dev dependencies (the root has none, and adding one would change the lockfile).",
+  "compilerOptions": {
+    "target": "ES2024",
+    "lib": ["ES2024"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "typeRoots": ["../panel/node_modules/@types"],
+    "types": ["node"],
+    "allowJs": false,
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "allowImportingTsExtensions": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "noUnusedLocals": true
+  },
+  "include": ["**/*.ts", "../panel/types/ottis-core.d.ts"]
+}

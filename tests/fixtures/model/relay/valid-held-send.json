@@ -1,0 +1,17 @@
+{
+  "_id": "relay:20261205-001",
+  "kind": "held-send",
+  "status": "held",
+  "from": { "sessionId": "session:fake-builder" },
+  "to": { "chatId": "chat:fake-family" },
+  "routeId": "route:fake-family--fake-builder",
+  "grantId": "grant:20261205-fake-route",
+  "heldReason": "quiet-hours",
+  "heldUntil": "2026-12-06T13:00:00.000Z",
+  "summary": "Fake draft v2 for the family group",
+  "contentRef": "scratchpad/fake-draft-v2.pdf",
+  "text": "Fake caption for the draft.",
+  "decision": { "verdict": "deny", "ruleId": "rule:send.quiet-hours" },
+  "createdAt": "2026-12-05T13:00:00.000Z",
+  "updatedAt": "2026-12-05T13:00:00.000Z"
+}

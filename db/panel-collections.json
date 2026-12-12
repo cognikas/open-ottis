@@ -1,0 +1,20 @@
+{
+  "$comment": "The one list of the panel's collections in the ottis database (docs/phase-1-g.md, section 8; proposals: docs/phase-2.md, section 6; presence: docs/phase-2b.md, sections 7 and 14). Read by the Better Auth config (panel/lib/server/auth.ts), init.js (role ottisPanel) and checked against migrations 0004, 0005 and 0007 by tests/panel/collections.test.js. Mongo cannot grant by prefix, so every name is listed.",
+  "betterAuth": {
+    "user": "betterauth_user",
+    "session": "betterauth_session",
+    "account": "betterauth_account",
+    "verification": "betterauth_verification",
+    "twoFactor": "betterauth_two_factor",
+    "apikey": "betterauth_apikey",
+    "rateLimit": "betterauth_rate_limit"
+  },
+  "panel": {
+    "audit": "ottismanager_audit",
+    "alerts": "ottismanager_alerts",
+    "stepUp": "ottismanager_stepup",
+    "proposals": "ottismanager_proposals",
+    "proposalAttempts": "ottismanager_proposal_attempts",
+    "presence": "ottismanager_presence"
+  }
+}

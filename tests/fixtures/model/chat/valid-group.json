@@ -1,0 +1,23 @@
+{
+  "_id": "chat:fake-family",
+  "name": "Fake Family",
+  "type": "group",
+  "waIds": ["120363000000000001@g.us"],
+  "kind": "family group (fake)",
+  "language": "Spanish",
+  "monitoring": {
+    "mode": "pass-all",
+    "watchOnly": false,
+    "triage": "shadow",
+    "triageNote": "Wake for questions addressed to Ottis.",
+    "rateCap": { "chatMax": 100, "senderMax": 50, "windowSec": 600, "exemptFromGlobal": true },
+    "batching": { "quietSec": 15, "maxWaitSec": 60 },
+    "grantId": "grant:20261205-fake-monitor"
+  },
+  "replyPolicy": "answer-addressed",
+  "noLeak": false,
+  "signature": "ottis",
+  "guidance": ["Do not start conversations."],
+  "createdAt": "2026-12-05T13:00:00.000Z",
+  "updatedAt": "2026-12-05T13:00:00.000Z"
+}

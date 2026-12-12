@@ -1,0 +1,13 @@
+{
+  "_id": "route:fake-family--fake-builder",
+  "chatId": "chat:fake-family",
+  "sessionId": "session:fake-builder",
+  "direction": "out",
+  "in": "This must be null for an out route.",
+  "out": "Release notes.",
+  "grantId": "grant:20261205-fake-route",
+  "notifyCarlos": true,
+  "status": "active",
+  "createdAt": "2026-12-05T13:00:00.000Z",
+  "updatedAt": "2026-12-05T13:00:00.000Z"
+}

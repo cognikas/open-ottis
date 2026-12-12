@@ -1,0 +1,274 @@
+{
+  "settings": {
+    "_id": "settings:main",
+    "timezone": "Etc/UTC",
+    "ottis": { "sessionId": "session:ottis", "waIds": ["000000000000010@lid"], "phone": "+00 000 000 0010" },
+    "limits": { "perChatPer10Min": 20, "perSenderPer10Min": 10, "globalPerHour": 100 },
+    "batching": { "quietSec": 15, "maxWaitSec": 60 },
+    "followUpWindowSec": 45,
+    "retentionDays": 5,
+    "triage": { "enabled": true, "mode": "shadow" },
+    "updatedAt": "2026-12-01T12:00:00.000Z"
+  },
+  "sessions": [
+    { "_id": "session:ottis", "name": "ottis", "kind": "ottis", "trust": "internal-session", "createdAt": "2026-12-01T12:00:00.000Z", "updatedAt": "2026-12-01T12:00:00.000Z" },
+    {
+      "_id": "session:fake-builder",
+      "name": "fake-builder",
+      "aliases": ["fake builder (old name)"],
+      "kind": "claude-code",
+      "trust": "internal-session",
+      "verified": { "method": "hmac-code", "at": "2026-12-01T12:00:00.000Z" },
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "updatedAt": "2026-12-01T12:00:00.000Z"
+    },
+    { "_id": "session:fake-reader", "name": "fake-reader", "kind": "claude-code", "trust": "internal-session", "createdAt": "2026-12-01T12:00:00.000Z", "updatedAt": "2026-12-01T12:00:00.000Z" },
+    { "_id": "session:fake-agent", "name": "fake-agent", "kind": "agent", "trust": "external", "createdAt": "2026-12-01T12:00:00.000Z", "updatedAt": "2026-12-01T12:00:00.000Z" }
+  ],
+  "persons": [
+    {
+      "_id": "person:fake-owner",
+      "name": "Fake Owner",
+      "waIds": ["000000000000002@lid", "00000000002@c.us", "000000000000003@lid", "00000000003@c.us"],
+      "phones": ["+00 000 000 0002", "+00 000 000 0003"],
+      "trust": "carlos-whatsapp",
+      "excluded": false,
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "updatedAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "_id": "person:fake-partner",
+      "name": "Fake Partner",
+      "waIds": ["000000000000001@lid", "00000000001@c.us"],
+      "phones": ["+00 000 000 0001"],
+      "trust": "allowlisted-person",
+      "excluded": false,
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "updatedAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "_id": "person:fake-member",
+      "name": "Fake Member",
+      "waIds": ["000000000000011@lid"],
+      "trust": "external",
+      "excluded": false,
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "updatedAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "_id": "person:fake-quiet",
+      "name": "Fake Quiet",
+      "waIds": ["000000000000004@lid"],
+      "trust": "external",
+      "excluded": false,
+      "doNotContact": true,
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "updatedAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "_id": "person:fake-excluded-1",
+      "waIds": ["000000000000099@lid"],
+      "trust": "external",
+      "excluded": true,
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "updatedAt": "2026-12-01T12:00:00.000Z"
+    }
+  ],
+  "chats": [
+    {
+      "_id": "chat:fake-family",
+      "name": "Fake Family",
+      "type": "group",
+      "waIds": ["120363000000000001@g.us"],
+      "monitoring": { "mode": "address-gated", "watchOnly": false, "triage": "off", "grantId": "grant:20261201-fake-family-monitor" },
+      "replyPolicy": "answer-addressed",
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "updatedAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "_id": "chat:fake-team",
+      "name": "Fake Team",
+      "type": "group",
+      "waIds": ["120363000000000003@g.us"],
+      "monitoring": { "mode": "pass-all", "watchOnly": false, "triage": "shadow", "grantId": "grant:20261201-fake-team-monitor" },
+      "replyPolicy": "answer-addressed",
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "updatedAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "_id": "chat:fake-team-archive",
+      "name": "Fake Team Archive",
+      "type": "group",
+      "waIds": ["120363000000000005@g.us"],
+      "monitoring": { "mode": "off", "watchOnly": false, "triage": "off" },
+      "replyPolicy": "ask-first",
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "updatedAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "_id": "chat:fake-watch",
+      "name": "Fake Watch Group",
+      "type": "group",
+      "waIds": ["120363000000000004@g.us"],
+      "monitoring": { "mode": "address-gated", "watchOnly": true, "triage": "off", "grantId": "grant:20261201-fake-watch-monitor" },
+      "replyPolicy": "ask-first",
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "updatedAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "_id": "chat:fake-partner-main",
+      "name": "Fake Partner (main number)",
+      "type": "dm",
+      "waIds": ["000000000000001@lid", "00000000001@c.us"],
+      "personId": "person:fake-partner",
+      "monitoring": { "mode": "off", "watchOnly": false, "triage": "off" },
+      "replyPolicy": "ask-first",
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "updatedAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "_id": "chat:fake-quiet",
+      "name": "Fake Quiet",
+      "type": "dm",
+      "waIds": ["000000000000004@lid"],
+      "personId": "person:fake-quiet",
+      "monitoring": { "mode": "off", "watchOnly": false, "triage": "off" },
+      "replyPolicy": "ask-first",
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "updatedAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "_id": "chat:fake-owner-main",
+      "name": "Fake Owner (main number)",
+      "type": "dm",
+      "waIds": ["000000000000002@lid", "00000000002@c.us"],
+      "personId": "person:fake-owner",
+      "monitoring": { "mode": "carlos", "watchOnly": false, "triage": "off" },
+      "replyPolicy": "answer-addressed",
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "updatedAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "_id": "chat:fake-owner-second",
+      "name": "Fake Owner (second number)",
+      "type": "dm",
+      "waIds": ["000000000000003@lid", "00000000003@c.us"],
+      "personId": "person:fake-owner",
+      "monitoring": { "mode": "carlos", "watchOnly": false, "triage": "off" },
+      "replyPolicy": "answer-addressed",
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "updatedAt": "2026-12-01T12:00:00.000Z"
+    }
+  ],
+  "routes": [
+    {
+      "_id": "route:fake-family--fake-builder",
+      "chatId": "chat:fake-family",
+      "sessionId": "session:fake-builder",
+      "direction": "both",
+      "in": "Messages about the fake project, verbatim with sender, number and local time.",
+      "out": "Work messages and files the session asks for, after Ottis checks them.",
+      "grantId": "grant:20261201-fake-family-builder",
+      "notifyCarlos": true,
+      "signature": "From the fake-builder session, sent by Ottis",
+      "status": "active",
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "updatedAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "_id": "route:fake-team--fake-reader",
+      "chatId": "chat:fake-team",
+      "sessionId": "session:fake-reader",
+      "direction": "in",
+      "in": "Messages that mention the fake project, verbatim.",
+      "out": null,
+      "grantId": "grant:20261201-fake-team-reader",
+      "notifyCarlos": false,
+      "status": "active",
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "updatedAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "_id": "route:fake-watch--fake-reader",
+      "chatId": "chat:fake-watch",
+      "sessionId": "session:fake-reader",
+      "direction": "in",
+      "in": "Every message, verbatim.",
+      "out": null,
+      "grantId": "grant:20261201-fake-watch-reader",
+      "notifyCarlos": false,
+      "status": "closed",
+      "closedAt": "2026-12-03T12:00:00.000Z",
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "updatedAt": "2026-12-03T12:00:00.000Z"
+    }
+  ],
+  "grants": [
+    {
+      "_id": "grant:20261201-fake-family-monitor",
+      "kind": "monitor",
+      "by": { "personId": "person:fake-owner", "channel": "session", "words": "yes, monitor the fake family group", "at": "2026-12-01T12:00:00.000Z" },
+      "scope": "Messages addressed to Ottis in Fake Family wake it.",
+      "appliesTo": { "chatIds": ["chat:fake-family"] },
+      "validFrom": "2026-12-01T12:00:00.000Z",
+      "validUntil": null,
+      "status": "active",
+      "createdAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "_id": "grant:20261201-fake-team-monitor",
+      "kind": "monitor",
+      "by": { "personId": "person:fake-owner", "channel": "session", "words": "yes, every text from the fake team", "at": "2026-12-01T12:00:00.000Z" },
+      "scope": "Every text in Fake Team wakes Ottis.",
+      "appliesTo": { "chatIds": ["chat:fake-team"] },
+      "validFrom": "2026-12-01T12:00:00.000Z",
+      "validUntil": null,
+      "status": "active",
+      "createdAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "_id": "grant:20261201-fake-watch-monitor",
+      "kind": "monitor",
+      "by": { "personId": "person:fake-owner", "channel": "session", "words": "watch it, but ask me before writing there", "at": "2026-12-01T12:00:00.000Z" },
+      "scope": "Messages addressed to Ottis in Fake Watch Group wake it; every write needs an OK.",
+      "appliesTo": { "chatIds": ["chat:fake-watch"] },
+      "validFrom": "2026-12-01T12:00:00.000Z",
+      "validUntil": null,
+      "status": "active",
+      "createdAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "_id": "grant:20261201-fake-family-builder",
+      "kind": "route",
+      "by": { "personId": "person:fake-owner", "channel": "session", "words": "yes, let fake-builder reach the family group and back", "at": "2026-12-01T12:00:00.000Z" },
+      "scope": "fake-builder receives messages from, and may have Ottis send to, Fake Family.",
+      "appliesTo": { "sessionIds": ["session:fake-builder"], "chatIds": ["chat:fake-family"] },
+      "validFrom": "2026-12-01T12:00:00.000Z",
+      "validUntil": null,
+      "status": "active",
+      "createdAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "_id": "grant:20261201-fake-team-reader",
+      "kind": "route",
+      "by": { "personId": "person:fake-owner", "channel": "session", "words": "fake-reader gets team messages about the fake project", "at": "2026-12-01T12:00:00.000Z" },
+      "scope": "fake-reader receives messages from Fake Team that mention the fake project.",
+      "appliesTo": { "sessionIds": ["session:fake-reader"], "chatIds": ["chat:fake-team"] },
+      "validFrom": "2026-12-01T12:00:00.000Z",
+      "validUntil": null,
+      "status": "active",
+      "createdAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "_id": "grant:20261201-fake-watch-reader",
+      "kind": "route",
+      "by": { "personId": "person:fake-owner", "channel": "session", "words": "fake-reader may read the watch group until Wednesday", "at": "2026-12-01T12:00:00.000Z" },
+      "scope": "fake-reader receives messages from Fake Watch Group.",
+      "appliesTo": { "sessionIds": ["session:fake-reader"], "chatIds": ["chat:fake-watch"] },
+      "validFrom": "2026-12-01T12:00:00.000Z",
+      "validUntil": "2026-12-03T12:00:00.000Z",
+      "status": "expired",
+      "createdAt": "2026-12-01T12:00:00.000Z"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+# pnpm workspace: the root package and the panel.
+packages:
+  - panel
+
+# Supply chain (docs/phase-1-g.md, A03).
+# Refuse any version published less than 2 days ago (minutes).
+minimumReleaseAge: 2880
+# Write exact versions to package.json.
+saveExact: true
+# Dependency build scripts are blocked unless listed in allowBuilds as true.
+strictDepBuilds: true
+allowBuilds: {}

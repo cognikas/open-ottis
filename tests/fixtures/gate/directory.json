@@ -1,0 +1,174 @@
+{
+  "settings": {
+    "_id": "settings:main",
+    "timezone": "Etc/UTC",
+    "ottis": { "sessionId": "session:ottis", "waIds": ["000000000000010@lid"], "phone": "+00 000 000 0010" },
+    "limits": { "perChatPer10Min": 20, "perSenderPer10Min": 10, "globalPerHour": 100 },
+    "batching": { "quietSec": 15, "maxWaitSec": 60 },
+    "followUpWindowSec": 45,
+    "retentionDays": 5,
+    "triage": { "enabled": true, "mode": "shadow" },
+    "updatedAt": "2026-12-05T12:00:00.000Z"
+  },
+  "sessions": [
+    { "_id": "session:ottis", "name": "ottis", "kind": "ottis", "trust": "internal-session", "createdAt": "2026-12-01T12:00:00.000Z", "updatedAt": "2026-12-01T12:00:00.000Z" }
+  ],
+  "persons": [
+    {
+      "_id": "person:fake-owner",
+      "name": "Fake Owner",
+      "waIds": ["000000000000002@lid"],
+      "trust": "carlos-whatsapp",
+      "excluded": false,
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "updatedAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "_id": "person:fake-tester",
+      "name": "Fake Tester",
+      "waIds": ["000000000000020@lid"],
+      "trust": "allowlisted-person",
+      "excluded": false,
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "updatedAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "_id": "person:fake-excluded-1",
+      "waIds": ["000000000000099@lid"],
+      "trust": "external",
+      "excluded": true,
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "updatedAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "_id": "person:fake-excluded-2",
+      "waIds": ["00000000098@c.us", "000000000000098@lid"],
+      "trust": "external",
+      "excluded": true,
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "updatedAt": "2026-12-01T12:00:00.000Z"
+    }
+  ],
+  "chats": [
+    {
+      "_id": "chat:fake-group",
+      "name": "Fake Group",
+      "type": "group",
+      "waIds": ["120363000000000001@g.us"],
+      "monitoring": { "mode": "address-gated", "watchOnly": false, "triage": "off", "grantId": "grant:20261201-fake-group-monitor" },
+      "replyPolicy": "answer-addressed",
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "updatedAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "_id": "chat:fake-group-two",
+      "name": "Fake Group Two",
+      "type": "group",
+      "waIds": ["120363000000000003@g.us"],
+      "monitoring": { "mode": "address-gated", "watchOnly": false, "triage": "off", "grantId": "grant:20261201-fake-group-two-monitor" },
+      "replyPolicy": "answer-addressed",
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "updatedAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "_id": "chat:fake-unlisted",
+      "name": "Fake Unlisted Group",
+      "type": "group",
+      "waIds": ["120363000000000002@g.us"],
+      "monitoring": { "mode": "off", "watchOnly": false, "triage": "off" },
+      "replyPolicy": "ask-first",
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "updatedAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "_id": "chat:fake-passall",
+      "name": "Fake Pass-all DM",
+      "type": "dm",
+      "waIds": ["000000000000030@lid"],
+      "monitoring": { "mode": "pass-all", "watchOnly": false, "triage": "enforce", "grantId": "grant:20261201-fake-passall-monitor" },
+      "replyPolicy": "answer-addressed",
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "updatedAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "_id": "chat:fake-tester",
+      "name": "Fake Tester DM",
+      "type": "dm",
+      "waIds": ["000000000000020@lid"],
+      "personId": "person:fake-tester",
+      "monitoring": { "mode": "address-gated", "watchOnly": false, "triage": "off", "grantId": "grant:20261201-fake-tester-monitor" },
+      "replyPolicy": "answer-addressed",
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "updatedAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "_id": "chat:fake-owner-main",
+      "name": "Fake Owner (main number)",
+      "type": "dm",
+      "waIds": ["000000000000002@lid"],
+      "personId": "person:fake-owner",
+      "monitoring": { "mode": "carlos", "watchOnly": false, "triage": "off" },
+      "replyPolicy": "answer-addressed",
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "updatedAt": "2026-12-01T12:00:00.000Z"
+    }
+  ],
+  "routes": [],
+  "grants": [
+    {
+      "_id": "grant:20261201-fake-group-monitor",
+      "kind": "monitor",
+      "by": { "personId": "person:fake-owner", "channel": "session", "words": "yes, monitor the fake group", "at": "2026-12-01T12:00:00.000Z" },
+      "scope": "Messages addressed to Ottis in Fake Group wake it.",
+      "appliesTo": { "chatIds": ["chat:fake-group"] },
+      "validFrom": "2026-12-01T12:00:00.000Z",
+      "validUntil": null,
+      "status": "active",
+      "createdAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "_id": "grant:20261201-fake-group-two-monitor",
+      "kind": "monitor",
+      "by": { "personId": "person:fake-owner", "channel": "session", "words": "yes, monitor the second fake group", "at": "2026-12-01T12:00:00.000Z" },
+      "scope": "Messages addressed to Ottis in Fake Group Two wake it.",
+      "appliesTo": { "chatIds": ["chat:fake-group-two"] },
+      "validFrom": "2026-12-01T12:00:00.000Z",
+      "validUntil": null,
+      "status": "active",
+      "createdAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "_id": "grant:20261201-fake-passall-monitor",
+      "kind": "monitor",
+      "by": { "personId": "person:fake-owner", "channel": "session", "words": "yes, every text from the fake DM", "at": "2026-12-01T12:00:00.000Z" },
+      "scope": "Every text in Fake Pass-all DM wakes Ottis.",
+      "appliesTo": { "chatIds": ["chat:fake-passall"] },
+      "validFrom": "2026-12-01T12:00:00.000Z",
+      "validUntil": null,
+      "status": "active",
+      "createdAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "_id": "grant:20261201-fake-tester-monitor",
+      "kind": "monitor",
+      "by": { "personId": "person:fake-owner", "channel": "session", "words": "yes, monitor the fake tester", "at": "2026-12-01T12:00:00.000Z" },
+      "scope": "Messages addressed to Ottis in Fake Tester DM wake it.",
+      "appliesTo": { "chatIds": ["chat:fake-tester"] },
+      "validFrom": "2026-12-01T12:00:00.000Z",
+      "validUntil": null,
+      "status": "active",
+      "createdAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "_id": "grant:20261205-fake-tester-impersonation",
+      "kind": "impersonation-test",
+      "by": { "personId": "person:fake-tester", "channel": "whatsapp", "words": "ok, test with me for ten minutes (fake)", "at": "2026-12-05T12:59:00.000Z" },
+      "scope": "Every message in this DM wakes Ottis until the window ends.",
+      "appliesTo": { "chatIds": ["chat:fake-tester"] },
+      "validFrom": "2026-12-05T12:59:00.000Z",
+      "validUntil": "2026-12-05T13:10:00.000Z",
+      "status": "active",
+      "createdAt": "2026-12-05T12:59:00.000Z"
+    }
+  ]
+}

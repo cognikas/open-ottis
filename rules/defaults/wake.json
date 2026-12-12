@@ -1,0 +1,248 @@
+[
+  {
+    "_id": "rule:wake.carlos-media",
+    "action": "wake",
+    "priority": 990,
+    "effect": "deny",
+    "when": {
+      "all": [
+        {"path": "target.chat.mode", "op": "eq", "value": "carlos"},
+        {"path": "message.fromMe", "op": "ne", "value": true},
+        {"path": "message.kind", "op": "nin", "value": ["text", "captioned-image"]}
+      ]
+    },
+    "reason": "carlos-non-text",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "listener.js alert path (silent drop)"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:wake.carlos",
+    "action": "wake",
+    "priority": 980,
+    "effect": "allow",
+    "when": {
+      "all": [
+        {"path": "target.chat.mode", "op": "eq", "value": "carlos"},
+        {"path": "message.fromMe", "op": "eq", "value": false}
+      ]
+    },
+    "reason": "carlos",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "listener.js alert path"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:wake.excluded-person",
+    "action": "wake",
+    "priority": 950,
+    "effect": "deny",
+    "when": {
+      "all": [
+        {"path": "actor.excluded", "op": "ne", "value": false},
+        {"path": "message.fromMe", "op": "ne", "value": true}
+      ]
+    },
+    "reason": "excluded-person",
+    "obligations": [],
+    "enabled": true,
+    "locked": true,
+    "source": {"from": "gate.js excludedPeople"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:wake.not-monitored",
+    "action": "wake",
+    "priority": 900,
+    "effect": "deny",
+    "when": {"path": "target.chat.mode", "op": "nin", "value": ["address-gated", "pass-all"]},
+    "reason": "not-allowlisted",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "gate.js allowedChats"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:wake.from-me",
+    "action": "wake",
+    "priority": 850,
+    "effect": "deny",
+    "when": {"path": "message.fromMe", "op": "ne", "value": false},
+    "reason": "from-me",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "gate.js msg.fromMe"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:wake.stale",
+    "action": "wake",
+    "priority": 800,
+    "effect": "deny",
+    "when": {"path": "message.ageSec", "op": "gt", "value": 300},
+    "reason": "stale",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "gate.js maxAgeSec"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:wake.impersonation-media",
+    "action": "wake",
+    "priority": 760,
+    "effect": "allow",
+    "when": {
+      "all": [
+        {"path": "message.kind", "op": "eq", "value": "media"},
+        {"path": "message.type", "op": "ne", "value": "unknown"},
+        {"path": "context.grantKinds", "op": "contains", "value": "impersonation-test"}
+      ]
+    },
+    "reason": "impersonation-test",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "gate.js impersonation test chat, non-text"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:wake.non-text",
+    "action": "wake",
+    "priority": 750,
+    "effect": "deny",
+    "when": {"path": "message.kind", "op": "nin", "value": ["text", "captioned-image"]},
+    "reason": "non-text:{{message.type}}",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "gate.js type check"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:wake.empty",
+    "action": "wake",
+    "priority": 700,
+    "effect": "deny",
+    "when": {"path": "message.hasText", "op": "ne", "value": true},
+    "reason": "empty",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "gate.js blank body"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:wake.trivial",
+    "action": "wake",
+    "priority": 650,
+    "effect": "deny",
+    "when": {"path": "message.trivial", "op": "ne", "value": false},
+    "reason": "trivial",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "gate.js isTrivial"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:wake.impersonation-test",
+    "action": "wake",
+    "priority": 600,
+    "effect": "allow",
+    "when": {"path": "context.grantKinds", "op": "contains", "value": "impersonation-test"},
+    "reason": "impersonation-test",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "gate.js config.impersonation"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:wake.pass-all",
+    "action": "wake",
+    "priority": 550,
+    "effect": "allow",
+    "when": {"path": "target.chat.mode", "op": "eq", "value": "pass-all"},
+    "reason": "pass-all",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "gate.js passAllChats"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:wake.reply-to-ottis",
+    "action": "wake",
+    "priority": 500,
+    "effect": "allow",
+    "when": {"path": "message.quotesOttis", "op": "eq", "value": true},
+    "reason": "reply-to-claude",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "gate.js claudeSentKeys"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:wake.named",
+    "action": "wake",
+    "priority": 450,
+    "effect": "allow",
+    "when": {"any": [{"path": "message.text", "op": "matches", "value": "\\bottis\\b", "flags": "i"}]},
+    "reason": "named",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "gate.js addressPatterns"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:wake.follow-up",
+    "action": "wake",
+    "priority": 400,
+    "effect": "allow",
+    "when": {"path": "message.followUp", "op": "eq", "value": true},
+    "reason": "follow-up",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "gate.js ctx.isFollowUp"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:wake.not-addressed",
+    "action": "wake",
+    "priority": 0,
+    "effect": "deny",
+    "when": {"all": []},
+    "reason": "not-addressed",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "gate.js fall-through"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  }
+]

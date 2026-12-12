@@ -1,0 +1,78 @@
+[
+  {
+    "_id": "rule:deliver.carlos",
+    "action": "deliver",
+    "priority": 950,
+    "effect": "allow",
+    "when": {"path": "target.chat.mode", "op": "eq", "value": "carlos"},
+    "reason": "carlos",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "listener.js: Carlos chats skip pause and caps"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:deliver.paused",
+    "action": "deliver",
+    "priority": 900,
+    "effect": "deny",
+    "when": {"path": "context.paused", "op": "ne", "value": false},
+    "reason": "paused",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "listener.js pause"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:deliver.rate-limited",
+    "action": "deliver",
+    "priority": 800,
+    "effect": "deny",
+    "when": {"path": "context.rateLimited", "op": "exists", "value": true},
+    "reason": "rate-limited:{{context.rateLimited}}",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "pipeline.js withinLimits"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:deliver.triage-skip",
+    "action": "deliver",
+    "priority": 700,
+    "effect": "deny",
+    "when": {
+      "all": [
+        {"path": "target.chat.triage", "op": "eq", "value": "enforce"},
+        {"path": "context.triageVerdict", "op": "eq", "value": "skip"},
+        {"path": "context.wakeReason", "op": "nin", "value": ["named", "reply-to-claude", "follow-up"]}
+      ]
+    },
+    "reason": "triage-skip",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "listener.js local triage (enforce)"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:deliver.default",
+    "action": "deliver",
+    "priority": 0,
+    "effect": "allow",
+    "when": {"all": []},
+    "reason": "deliver",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "listener.js queueForClaude"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  }
+]

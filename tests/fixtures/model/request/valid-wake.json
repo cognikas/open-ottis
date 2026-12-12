@@ -1,0 +1,11 @@
+{
+  "action": "wake",
+  "actor": { "kind": "person", "id": "person:fake-partner", "trust": "allowlisted-person", "channel": "whatsapp", "waId": "000000000000001@lid", "excluded": false },
+  "target": {
+    "kind": "chat",
+    "id": "chat:fake-family",
+    "chat": { "known": true, "type": "group", "mode": "address-gated", "watchOnly": false, "triage": "off", "replyPolicy": "answer-addressed", "noLeak": false }
+  },
+  "message": { "type": "chat", "kind": "text", "hasText": true, "text": "Ottis, are you there?", "trivial": false, "ageSec": 5, "fromMe": false, "quotesOttis": false, "mentionsOttis": false, "followUp": false },
+  "context": { "now": "2026-12-05T13:00:05.000Z", "localHour": 8, "grantKinds": [] }
+}

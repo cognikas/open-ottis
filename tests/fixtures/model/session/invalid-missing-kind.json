@@ -1,0 +1,7 @@
+{
+  "_id": "session:fake-builder",
+  "name": "fake-builder",
+  "trust": "internal-session",
+  "createdAt": "2026-12-05T13:00:00.000Z",
+  "updatedAt": "2026-12-05T13:00:00.000Z"
+}

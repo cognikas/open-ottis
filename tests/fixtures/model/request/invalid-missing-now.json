@@ -1,0 +1,6 @@
+{
+  "action": "wake",
+  "actor": { "kind": "person", "trust": "external", "channel": "whatsapp" },
+  "target": { "kind": "chat" },
+  "context": { "localHour": 9 }
+}

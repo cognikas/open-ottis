@@ -1,0 +1,13 @@
+{
+  "_id": "grant:20261205-fake-impersonation",
+  "kind": "impersonation-test",
+  "by": { "personId": "person:fake-partner", "channel": "whatsapp", "words": "ok, test with me for ten minutes", "at": "2026-12-05T13:00:00.000Z" },
+  "scope": "Every message in this DM wakes Ottis until the window ends.",
+  "appliesTo": { "chatIds": ["chat:fake-partner-main"] },
+  "validFrom": "2026-12-05T13:00:00.000Z",
+  "validUntil": "2026-12-05T13:10:00.000Z",
+  "status": "active",
+  "supersedes": "grant:20261204-fake-impersonation",
+  "note": "Consent recorded from the person, not from the owner.",
+  "createdAt": "2026-12-05T13:00:00.000Z"
+}

@@ -1,0 +1,154 @@
+{
+  "_about": "Fake manual file in the shape of seed/manual.local.json (tests/seed). Every name, id and number is fake.",
+  "defaultYear": 2026,
+  "undatedAt": "2026-12-04 00:00",
+  "settings": {
+    "timezone": "America/Bogota",
+    "source": "fake-time-note.md"
+  },
+  "carlos": {
+    "expectedNumbers": [
+      "+00 000 000 0003",
+      "+00 000 000 0004",
+      "000000000000003@lid",
+      "000000000000004@lid"
+    ],
+    "source": "fake-carlos-note.md"
+  },
+  "sessions": [
+    {
+      "name": "ottis",
+      "kind": "ottis",
+      "aliases": ["fake-old-bridge"],
+      "repo": "fake/bridge",
+      "source": "fake-relay-note.md",
+      "trust": "internal-session"
+    },
+    {
+      "name": "fake-builder",
+      "repo": "fake/repo",
+      "verified": {
+        "method": "hmac-code",
+        "at": "2026-10-30 14:00"
+      },
+      "source": "fake-relay-note.md",
+      "trust": "internal-session"
+    },
+    {
+      "name": "fake-reader",
+      "source": "fake-relay-note.md",
+      "trust": "internal-session"
+    }
+  ],
+  "persons": [
+    {
+      "name": "Carlos",
+      "language": "English",
+      "source": "fake-language-note.md"
+    },
+    {
+      "name": "Fake Friend (Friend Full Name)",
+      "verified": {
+        "method": "otp",
+        "at": "2026-11-04 12:19"
+      },
+      "source": "fake-relay-note.md"
+    }
+  ],
+  "doNotContact": [
+    {
+      "phone": "+00 000 000 0077",
+      "source": "chat-map-routes.json (globalRules)",
+      "newPerson": true
+    }
+  ],
+  "chats": [
+    {
+      "chat": "Fake Family",
+      "noLeak": true,
+      "source": "chat-map-routes.json (rules)"
+    }
+  ],
+  "routes": [
+    {
+      "chat": "Fake Partner",
+      "session": "fake-builder",
+      "numbers": ["second"],
+      "grant": {
+        "channel": "session",
+        "words": "1 its permanent / 2 only his second number",
+        "at": "2026-11-19 07:48"
+      },
+      "signature": "From fake-builder: … — sent by Ottis",
+      "source": "fake-relay-note.md"
+    },
+    {
+      "chat": "Fake Family",
+      "session": "fake-builder",
+      "grant": {
+        "channel": "session",
+        "words": "fake family may reach the builder",
+        "at": "2026-11-18 20:40",
+        "note": "Tightened in the group 20:41."
+      },
+      "source": "fake-relay-note.md"
+    },
+    {
+      "chat": "Fake Partner",
+      "session": "fake-reader",
+      "numbers": ["main", "second"],
+      "grant": {
+        "channel": "session",
+        "words": "updates to both his numbers",
+        "at": "2026-10-31 09:00",
+        "validUntil": "permanent"
+      },
+      "source": "fake-relay-note.md"
+    }
+  ],
+  "filters": [
+    {
+      "chat": "Fake Family",
+      "session": "fake-builder",
+      "requireMention": true,
+      "textMatches": ["fake-ticket\\."],
+      "fromPersons": ["Carlos", "Fake Partner"],
+      "description": "A fake request needs a mention, a fake ticket link, and Carlos or the partner as the sender.",
+      "source": "fake-relay-note.md"
+    }
+  ],
+  "relays": [
+    {
+      "kind": "await-reply",
+      "from": {
+        "chat": "Fake Partner",
+        "number": "second"
+      },
+      "to": {
+        "session": "fake-builder"
+      },
+      "summary": "The partner's reply on the fake proposal.",
+      "at": "2026-12-04 23:08",
+      "source": "fake-open-relays.md"
+    },
+    {
+      "kind": "await-reply",
+      "from": {
+        "person": "Carlos"
+      },
+      "to": {
+        "session": "fake-reader"
+      },
+      "summary": "Carlos's reply on the fake PDF.",
+      "at": "2026-12-04 23:08",
+      "source": "fake-open-relays.md"
+    }
+  ],
+  "warnings": [
+    {
+      "code": "relay-status-unclear",
+      "about": "An older held item may still be open.",
+      "source": "fake-open-relays.md"
+    }
+  ]
+}

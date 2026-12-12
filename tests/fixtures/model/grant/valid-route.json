@@ -1,0 +1,11 @@
+{
+  "_id": "grant:20261205-fake-route",
+  "kind": "route",
+  "by": { "personId": "person:fake-owner", "channel": "session", "words": "yes, let the fake-builder session reach the family group and back", "at": "2026-12-05T13:00:00.000Z" },
+  "scope": "fake-builder may post work messages in the group; group messages about the project go to it verbatim.",
+  "appliesTo": { "sessionIds": ["session:fake-builder"], "chatIds": ["chat:fake-family"] },
+  "validFrom": "2026-12-05T13:00:00.000Z",
+  "validUntil": null,
+  "status": "active",
+  "createdAt": "2026-12-05T13:00:00.000Z"
+}

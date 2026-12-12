@@ -1,0 +1,12 @@
+{
+  "_id": "rule:wake.trivial",
+  "action": "wake",
+  "priority": 650,
+  "effect": "maybe",
+  "when": { "path": "message.trivial", "op": "eq", "value": true },
+  "reason": "trivial",
+  "enabled": true,
+  "locked": false,
+  "createdAt": "2026-12-05T13:00:00.000Z",
+  "updatedAt": "2026-12-05T13:00:00.000Z"
+}

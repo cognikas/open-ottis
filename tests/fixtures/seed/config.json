@@ -1,0 +1,63 @@
+{
+  "_about": "Fake config in the shape of config-ottis.json (tests/seed). Every id and number is fake.",
+  "openwaUrl": "http://127.0.0.1:1",
+  "keyFile": "fake-key-file",
+  "sessionId": "fake-openwa-session",
+  "allowedChats": {
+    "000000000000001@lid": "Fake Partner (DM, main +00 000 000 0001; fake partner). Whitelisted on Ottis 3/11 by Carlos (\"yes watch the partner\")",
+    "000000000001@c.us": "Fake Partner (DM, main +00 000 000 0001; fake partner). Whitelisted on Ottis 3/11 by Carlos (\"yes watch the partner\")",
+    "000000000000002@lid": "Fake Partner (DM, 2nd +00 000 000 0002)",
+    "000000000002@c.us": "Fake Partner (DM, 2nd +00 000 000 0002)",
+    "120363000000000001@g.us": "Fake Family (group; 4 members). Whitelisted on Ottis 7/11 ~11:40 Bogota by Carlos in session (\"please follow the \"Fake Family\" group\"). Pass-all since 8/11 ~10:00 Bogota",
+    "120363000000000002@g.us": "Fake Team (group). Monitored since 4/12 ~09:10 Bogota. Address-gated.",
+    "000000000000005@lid": "Fake Friend (DM, +00 000 000 0005; nickname \"Fifi\"). Whitelisted on Ottis 26/11 ~14:35 Bogota by Carlos in session (\"add the friend\")",
+    "000000000005@c.us": "Fake Friend (DM, +00 000 000 0005; nickname \"Fifi\"). Whitelisted on Ottis 26/11 ~14:35 Bogota by Carlos in session (\"add the friend\")"
+  },
+  "alertChats": {
+    "000000000000003@lid": "Carlos (main phone +00 000 000 0003)",
+    "000000000003@c.us": "Carlos (main phone +00 000 000 0003)",
+    "000000000000004@lid": "Carlos (second phone +00 000 000 0004)",
+    "000000000004@c.us": "Carlos (second phone +00 000 000 0004)"
+  },
+  "alertFrom": "Carlos",
+  "fromMeIsCarlos": false,
+  "addressPatterns": ["\\bfakebot\\b", "\\b(?:ottis|otis)\\b"],
+  "maxAgeSec": 240,
+  "chatLimits": {
+    "120363000000000001@g.us": { "chatMax": 100, "senderMax": 50, "windowSec": 300, "exemptFromGlobal": true },
+    "120363000000000077@g.us": { "chatMax": 5, "senderMax": 5, "windowSec": 600, "exemptFromGlobal": false }
+  },
+  "batching": { "quietSec": 20, "maxWaitSec": 60 },
+  "followUpWindowSec": 45,
+  "retentionDays": 5,
+  "morningBrief": "08:00",
+  "alertOnPendingFrom": {},
+  "limits": { "perChatPer10Min": 20, "perSenderPer10Min": 10, "globalPerHour": 100 },
+  "passAllChats": {
+    "000000000000001@lid": "whitelisted on Ottis 3/11 by Carlos (\"yes go\"); every message passes",
+    "000000000001@c.us": "whitelisted on Ottis 3/11 by Carlos (\"yes go\"); every message passes",
+    "000000000000002@lid": "whitelisted on Ottis 3/11 by Carlos (\"yes go\"); every message passes",
+    "000000000002@c.us": "whitelisted on Ottis 3/11 by Carlos (\"yes go\"); every message passes",
+    "120363000000000001@g.us": "Fake Family: pass-all since 8/11 (Carlos: \"switch it to pass-all\")",
+    "000000000000005@lid": "every message he sends passes",
+    "000000000005@c.us": "every message he sends passes"
+  },
+  "excludedPeople": {
+    "000000000000099@lid": "Secret Excluded Name (+00 000 000 0099): asked not to be monitored.",
+    "000000000099@c.us": "Secret Excluded Name (+00 000 000 0099): asked not to be monitored.",
+    "000000000000098@lid": "Other Hidden Person (+00 000 000 0098): asked not to be monitored, like the first.",
+    "000000000098@c.us": "Other Hidden Person (+00 000 000 0098): asked not to be monitored, like the first."
+  },
+  "watchOnlyChats": {},
+  "mirrorCarlosChats": {},
+  "localTriage": {
+    "enabled": true,
+    "mode": "shadow",
+    "enforceChats": ["120363000000000001@g.us"],
+    "baseUrl": "http://127.0.0.1:1",
+    "model": "fake-model",
+    "notes": {
+      "120363000000000001@g.us": "Wake for fake family plans; skip greetings."
+    }
+  }
+}

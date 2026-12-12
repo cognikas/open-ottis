@@ -1,0 +1,9 @@
+{
+  "_id": "person:fake-excluded-1",
+  "name": "Should Not Be Here",
+  "waIds": ["000000000000099@lid"],
+  "trust": "external",
+  "excluded": true,
+  "createdAt": "2026-12-05T13:00:00.000Z",
+  "updatedAt": "2026-12-05T13:00:00.000Z"
+}

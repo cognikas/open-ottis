@@ -1,0 +1,21 @@
+[
+  {
+    "_id": "rule:relay.fake-team.fake-reader.filter",
+    "action": "relay",
+    "priority": 600,
+    "effect": "deny",
+    "when": {
+      "all": [
+        { "path": "context.route.id", "op": "eq", "value": "route:fake-team--fake-reader" },
+        { "not": { "path": "message.text", "op": "matches", "value": "\\bfake-project\\b", "flags": "i" } }
+      ]
+    },
+    "reason": "request-incomplete",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": { "from": "memory notes: route conditions (fake)", "grantId": "grant:20261201-fake-team-reader" },
+    "createdAt": "2026-12-01T12:00:00.000Z",
+    "updatedAt": "2026-12-01T12:00:00.000Z"
+  }
+]

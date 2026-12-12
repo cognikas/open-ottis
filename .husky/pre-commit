@@ -1,0 +1,3 @@
+# Runs on the index: refuse secret and local-only files, scan staged content for real-looking ids and numbers, lint staged sources.
+node scripts/guard-staged.mjs
+pnpm exec lint-staged

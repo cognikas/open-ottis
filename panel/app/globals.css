@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+/* System fonts only: nothing is downloaded at build or run time (A03). */
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+:root {
+  color-scheme: light dark;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  @apply bg-slate-50 font-sans text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100;
+}
+
+/* React Flow follows the page's light/dark scheme. */
+.react-flow {
+  --xy-background-color: transparent;
+  --xy-node-background-color: #ffffff;
+  --xy-node-border: 1px solid #cbd5e1;
+  --xy-node-color: #0f172a;
+  --xy-edge-label-background-color: #ffffff;
+  --xy-edge-label-color: #334155;
+  --xy-controls-button-background-color: #ffffff;
+  --xy-controls-button-color: #0f172a;
+}
+
+@media (prefers-color-scheme: dark) {
+  .react-flow {
+    --xy-node-background-color: #0f172a;
+    --xy-node-border: 1px solid #334155;
+    --xy-node-color: #e2e8f0;
+    --xy-edge-label-background-color: #0f172a;
+    --xy-edge-label-color: #cbd5e1;
+    --xy-controls-button-background-color: #1e293b;
+    --xy-controls-button-color: #e2e8f0;
+  }
+}

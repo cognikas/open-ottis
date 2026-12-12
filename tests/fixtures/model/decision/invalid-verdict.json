@@ -1,0 +1,7 @@
+{
+  "verdict": "pass",
+  "ruleId": "rule:wake.named",
+  "reason": "named",
+  "obligations": [],
+  "trace": []
+}

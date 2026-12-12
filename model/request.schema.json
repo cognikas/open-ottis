@@ -1,0 +1,205 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ottis:model:request",
+  "title": "Engine request",
+  "description": "Input of decide(request, ruleset): who wants to do what to what, with every fact already resolved. Built by pure request builders; never stored.",
+  "type": "object",
+  "required": ["action", "actor", "target", "context"],
+  "additionalProperties": false,
+  "properties": {
+    "action": { "$ref": "urn:ottis:model:common#/$defs/action" },
+    "actor": {
+      "type": "object",
+      "required": ["kind", "trust", "channel"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "enum": ["person", "session", "system"] },
+        "id": { "type": "string", "pattern": "^(person|session|system):[a-z0-9]+(-[a-z0-9]+)*$" },
+        "trust": { "$ref": "urn:ottis:model:common#/$defs/trustLevel" },
+        "channel": {
+          "description": "How the request reached Ottis. Trust comes from channel and identity, never from content.",
+          "enum": ["session", "whatsapp", "a2a", "file", "system"]
+        },
+        "waId": { "$ref": "urn:ottis:model:common#/$defs/waId" },
+        "excluded": { "type": "boolean" },
+        "verified": { "type": "boolean" }
+      }
+    },
+    "target": {
+      "type": "object",
+      "required": ["kind"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "enum": ["chat", "session", "config"] },
+        "id": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "chat": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "known": { "type": "boolean" },
+            "type": { "enum": ["group", "dm"] },
+            "mode": { "enum": ["off", "address-gated", "pass-all", "carlos"] },
+            "watchOnly": { "type": "boolean" },
+            "triage": { "enum": ["off", "shadow", "enforce"] },
+            "replyPolicy": { "enum": ["answer-addressed", "ask-first"] },
+            "noLeak": { "type": "boolean" }
+          }
+        },
+        "person": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": { "$ref": "urn:ottis:model:common#/$defs/personId" },
+            "excluded": { "type": "boolean" },
+            "doNotContact": { "type": "boolean" }
+          }
+        },
+        "session": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "known": { "type": "boolean" },
+            "online": { "type": "boolean" },
+            "verified": { "type": "boolean" }
+          }
+        },
+        "config": {
+          "type": "object",
+          "required": ["kind"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "enum": ["chat", "person", "session", "route", "rule", "grant", "relay", "settings"] }
+          }
+        }
+      }
+    },
+    "message": {
+      "type": "object",
+      "description": "Facts about an incoming WhatsApp message (wake, deliver, relay).",
+      "additionalProperties": false,
+      "properties": {
+        "type": { "type": "string", "description": "OpenWA type, lowercased; unknown when missing.", "minLength": 1, "maxLength": 40 },
+        "kind": { "enum": ["text", "captioned-image", "media"] },
+        "hasText": { "type": "boolean" },
+        "text": { "type": "string", "maxLength": 65536 },
+        "trivial": { "type": "boolean" },
+        "ageSec": { "type": "number" },
+        "fromMe": { "type": "boolean" },
+        "quotesOttis": { "type": "boolean" },
+        "mentionsOttis": { "type": "boolean" },
+        "followUp": { "type": "boolean" }
+      }
+    },
+    "content": {
+      "type": "object",
+      "description": "Facts about outgoing content (send, relay).",
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "enum": ["text", "file", "media"] },
+        "hasSecrets": { "type": "boolean" },
+        "urgent": { "type": "boolean" }
+      }
+    },
+    "context": {
+      "type": "object",
+      "required": ["now"],
+      "additionalProperties": false,
+      "properties": {
+        "now": { "$ref": "urn:ottis:model:common#/$defs/isoDateTime" },
+        "localHour": { "type": "integer", "minimum": 0, "maximum": 23 },
+        "route": {
+          "type": "object",
+          "description": "The active route between target and actor (or chat and session), if any.",
+          "required": ["id", "in", "out"],
+          "additionalProperties": false,
+          "properties": {
+            "id": { "$ref": "urn:ottis:model:common#/$defs/routeId" },
+            "in": { "type": "boolean" },
+            "out": { "type": "boolean" }
+          }
+        },
+        "grantKinds": {
+          "type": "array",
+          "description": "Kinds of active grants that apply to this actor and target now.",
+          "uniqueItems": true,
+          "items": { "$ref": "urn:ottis:model:common#/$defs/grantKind" }
+        },
+        "paused": { "type": "boolean" },
+        "rateLimited": { "enum": ["per-chat", "per-sender", "global"] },
+        "triageVerdict": { "enum": ["wake", "skip"] },
+        "wakeReason": { "type": "string", "maxLength": 100 },
+        "ottisRunning": { "type": "boolean" },
+        "carlosActiveInSession": { "type": "boolean" },
+        "replyToAddressed": { "type": "boolean" }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "description": "wake: the facts the floor and filter rules read are present.",
+      "anyOf": [
+        { "type": "object", "properties": { "action": { "not": { "enum": ["wake"] } } } },
+        {
+          "type": "object",
+          "required": ["actor", "message"],
+          "properties": {
+            "actor": { "type": "object", "required": ["excluded"], "properties": { "excluded": {} } },
+            "message": {
+              "type": "object",
+              "required": ["kind", "hasText", "fromMe", "trivial"],
+              "properties": { "kind": {}, "hasText": {}, "fromMe": {}, "trivial": {} }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "description": "deliver: whether Ottis is paused is known.",
+      "anyOf": [
+        { "type": "object", "properties": { "action": { "not": { "enum": ["deliver"] } } } },
+        {
+          "type": "object",
+          "required": ["context"],
+          "properties": { "context": { "type": "object", "required": ["paused"], "properties": { "paused": {} } } }
+        }
+      ]
+    },
+    {
+      "description": "relay: exclusion, secrets and whether the session is online are known.",
+      "anyOf": [
+        { "type": "object", "properties": { "action": { "not": { "enum": ["relay"] } } } },
+        {
+          "type": "object",
+          "required": ["actor", "target", "content"],
+          "properties": {
+            "actor": { "type": "object", "required": ["excluded"], "properties": { "excluded": {} } },
+            "target": {
+              "type": "object",
+              "required": ["session"],
+              "properties": { "session": { "type": "object", "required": ["online"], "properties": { "online": {} } } }
+            },
+            "content": { "type": "object", "required": ["hasSecrets"], "properties": { "hasSecrets": {} } }
+          }
+        }
+      ]
+    },
+    {
+      "description": "send: shutdown, secrets, Carlos in session and the local hour are known.",
+      "anyOf": [
+        { "type": "object", "properties": { "action": { "not": { "enum": ["send"] } } } },
+        {
+          "type": "object",
+          "required": ["content", "context"],
+          "properties": {
+            "content": { "type": "object", "required": ["hasSecrets"], "properties": { "hasSecrets": {} } },
+            "context": {
+              "type": "object",
+              "required": ["ottisRunning", "carlosActiveInSession", "localHour"],
+              "properties": { "ottisRunning": {}, "carlosActiveInSession": {}, "localHour": {} }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

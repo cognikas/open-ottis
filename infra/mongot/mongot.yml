@@ -1,0 +1,31 @@
+# mongot (Community Search) config; reachable only on the compose network.
+syncSource:
+  replicaSet:
+    hostAndPort: "mongo:27017"
+    scramAuth:
+      username: "mongot"
+      # Written by start.sh to tmpfs from OTTIS_MONGOT_PASSWORD.
+      passwordFile: "/run/mongot-secrets/passwordFile"
+      authSource: "admin"
+      tls:
+        enabled: false
+  replicationReader:
+    readPreference: "secondaryPreferred"
+
+storage:
+  dataPath: "/var/lib/mongot"
+
+server:
+  grpc:
+    address: "0.0.0.0:27028"
+    tls:
+      mode: "disabled"
+
+metrics:
+  enabled: false
+
+healthCheck:
+  address: "0.0.0.0:8080"
+
+logging:
+  verbosity: INFO

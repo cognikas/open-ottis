@@ -1,0 +1,35 @@
+# Lint and the offline suite (which includes the privacy guard, tests/privacy.test.js) on every push
+# to main and every pull request: the backstop for a commit made with the hooks skipped
+# (docs/phase-1-g.md, A08). Only GitHub's own actions, pinned by commit SHA; pnpm comes from
+# corepack at the version and hash pinned in package.json. No secrets, no services, read-only token.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HUSKY: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm test

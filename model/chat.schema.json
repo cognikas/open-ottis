@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ottis:model:chat",
+  "title": "Chat",
+  "description": "A WhatsApp conversation Ottis can see or reach: a group, or a DM with one number of a person. Collection: chats.",
+  "type": "object",
+  "required": ["_id", "name", "type", "waIds", "monitoring", "replyPolicy", "createdAt", "updatedAt"],
+  "additionalProperties": false,
+  "properties": {
+    "_id": { "$ref": "urn:ottis:model:common#/$defs/chatId" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "type": { "enum": ["group", "dm"] },
+    "waIds": {
+      "type": "array",
+      "description": "Every WhatsApp id of this conversation (lid and c.us forms); the first is the primary.",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "urn:ottis:model:common#/$defs/waId" }
+    },
+    "personId": { "$ref": "urn:ottis:model:common#/$defs/personId" },
+    "kind": { "type": "string", "description": "What the chat is, in a few words.", "maxLength": 200 },
+    "language": { "type": "string", "maxLength": 100 },
+    "monitoring": {
+      "type": "object",
+      "required": ["mode", "watchOnly", "triage"],
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "description": "off: not monitored. address-gated: allowlisted, only addressed messages wake Ottis. pass-all: every text wakes Ottis. carlos: one of Carlos's own chats.",
+          "enum": ["off", "address-gated", "pass-all", "carlos"]
+        },
+        "watchOnly": { "type": "boolean", "description": "Ottis reads it, but any write needs Carlos's OK." },
+        "triage": { "enum": ["off", "shadow", "enforce"] },
+        "triageNote": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "rateCap": {
+          "type": "object",
+          "required": ["chatMax", "senderMax", "windowSec", "exemptFromGlobal"],
+          "additionalProperties": false,
+          "properties": {
+            "chatMax": { "type": "integer", "minimum": 1 },
+            "senderMax": { "type": "integer", "minimum": 1 },
+            "windowSec": { "type": "integer", "minimum": 1 },
+            "exemptFromGlobal": { "type": "boolean" }
+          }
+        },
+        "batching": {
+          "type": "object",
+          "required": ["quietSec", "maxWaitSec"],
+          "additionalProperties": false,
+          "properties": {
+            "quietSec": { "type": "integer", "minimum": 0 },
+            "maxWaitSec": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "grantId": { "$ref": "urn:ottis:model:common#/$defs/grantId" }
+      }
+    },
+    "replyPolicy": {
+      "description": "answer-addressed: Ottis answers what is addressed to it without asking. ask-first: Carlos OKs every post. Ottis never starts a conversation on its own.",
+      "enum": ["answer-addressed", "ask-first"]
+    },
+    "noLeak": { "type": "boolean", "description": "Client or vendor chat: strict no-leak content check before any send." },
+    "signature": { "enum": ["ottis", "carlos-via-ottis"] },
+    "guidance": {
+      "type": "array",
+      "description": "Per-chat prose rules for Ottis's prompt that are not machine rules yet.",
+      "items": { "type": "string", "minLength": 1, "maxLength": 1000 }
+    },
+    "createdAt": { "$ref": "urn:ottis:model:common#/$defs/isoDateTime" },
+    "updatedAt": { "$ref": "urn:ottis:model:common#/$defs/isoDateTime" }
+  },
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "type": { "enum": ["group"] },
+        "waIds": { "type": "array", "items": { "$ref": "urn:ottis:model:common#/$defs/groupWaId" } }
+      }
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": { "enum": ["dm"] },
+        "waIds": { "type": "array", "items": { "$ref": "urn:ottis:model:common#/$defs/dmWaId" } }
+      }
+    }
+  ]
+}

@@ -1,0 +1,92 @@
+[
+  {
+    "_id": "rule:relay.excluded",
+    "action": "relay",
+    "priority": 1000,
+    "effect": "deny",
+    "when": {"path": "actor.excluded", "op": "ne", "value": false},
+    "reason": "excluded-person",
+    "obligations": [],
+    "enabled": true,
+    "locked": true,
+    "source": {"from": "config excludedPeople"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:relay.secrets",
+    "action": "relay",
+    "priority": 950,
+    "effect": "deny",
+    "when": {"path": "content.hasSecrets", "op": "ne", "value": false},
+    "reason": "no-secrets",
+    "obligations": [],
+    "enabled": true,
+    "locked": true,
+    "source": {"from": "global rules: never relay credentials"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:relay.session-offline",
+    "action": "relay",
+    "priority": 900,
+    "effect": "deny",
+    "when": {"path": "target.session.online", "op": "ne", "value": true},
+    "reason": "session-offline",
+    "obligations": [{"kind": "hold"}, {"kind": "notify-carlos"}],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "memory notes"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:relay.carlos-to-session",
+    "action": "relay",
+    "priority": 850,
+    "effect": "allow",
+    "when": {
+      "all": [
+        {"path": "actor.trust", "op": "eq", "value": "carlos-whatsapp"},
+        {"path": "target.kind", "op": "eq", "value": "session"},
+        {"path": "target.session.known", "op": "eq", "value": true}
+      ]
+    },
+    "reason": "carlos-relay",
+    "obligations": [{"kind": "verbatim"}, {"kind": "sign-relay"}],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "memory notes: signed relays"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:relay.route-in",
+    "action": "relay",
+    "priority": 500,
+    "effect": "allow",
+    "when": {"path": "context.route.in", "op": "eq", "value": true},
+    "reason": "route {{context.route.id}}",
+    "obligations": [{"kind": "verbatim"}],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "chat-map-routes.json routes in/both"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:relay.no-route",
+    "action": "relay",
+    "priority": 0,
+    "effect": "ask",
+    "when": {"all": []},
+    "reason": "no-route",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "global rules: ask Carlos before relaying"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  }
+]

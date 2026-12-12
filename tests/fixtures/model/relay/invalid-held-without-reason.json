@@ -1,0 +1,10 @@
+{
+  "_id": "relay:20261205-001",
+  "kind": "held-send",
+  "status": "held",
+  "from": { "sessionId": "session:fake-builder" },
+  "to": { "chatId": "chat:fake-family" },
+  "summary": "Held, but nobody said why",
+  "createdAt": "2026-12-05T13:00:00.000Z",
+  "updatedAt": "2026-12-05T13:00:00.000Z"
+}

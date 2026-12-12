@@ -1,0 +1,12 @@
+{
+  "_id": "session:fake-builder",
+  "name": "fake-builder",
+  "aliases": ["fake builder (old name)"],
+  "kind": "claude-code",
+  "trust": "internal-session",
+  "repo": "fake/builder",
+  "verified": { "method": "hmac-code", "at": "2026-12-05T13:00:00.000Z" },
+  "lastSeenAt": "2026-12-05T13:00:00.000Z",
+  "createdAt": "2026-12-05T13:00:00.000Z",
+  "updatedAt": "2026-12-05T13:00:00.000Z"
+}

@@ -1,0 +1,7 @@
+{
+  "verdict": "deny",
+  "ruleId": "engine:no-match",
+  "reason": "no rule matched; fail closed",
+  "obligations": [],
+  "trace": []
+}

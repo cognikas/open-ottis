@@ -1,0 +1,168 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ottis:model:common",
+  "title": "Shared definitions",
+  "description": "Ids, enums and the rule condition language, referenced by every other schema. Not a collection.",
+  "$defs": {
+    "chatId": { "type": "string", "pattern": "^chat:[a-z0-9]+(-[a-z0-9]+)*$" },
+    "personId": { "type": "string", "pattern": "^person:[a-z0-9]+(-[a-z0-9]+)*$" },
+    "sessionId": { "type": "string", "pattern": "^session:[a-z0-9]+(-[a-z0-9]+)*$" },
+    "routeId": {
+      "type": "string",
+      "description": "route:<chat slug>--<session slug>, one route per chat and session.",
+      "pattern": "^route:[a-z0-9]+(-[a-z0-9]+)*--[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "ruleId": {
+      "type": "string",
+      "description": "rule:<action>.<name>, for example rule:wake.trivial.",
+      "pattern": "^rule:[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)+$"
+    },
+    "grantId": { "type": "string", "pattern": "^grant:[0-9]{8}-[a-z0-9]+(-[a-z0-9]+)*$" },
+    "relayId": { "type": "string", "pattern": "^relay:[0-9]{8}-[0-9]{3}$" },
+    "waId": {
+      "type": "string",
+      "description": "A WhatsApp id: <digits>@g.us (group, old groups <digits>-<digits>@g.us), <digits>@lid or <digits>@c.us.",
+      "pattern": "^[0-9]+(-[0-9]+)?@(g\\.us|c\\.us|lid)$"
+    },
+    "groupWaId": { "type": "string", "pattern": "^[0-9]+(-[0-9]+)?@g\\.us$" },
+    "dmWaId": { "type": "string", "pattern": "^[0-9]+@(c\\.us|lid)$" },
+    "phone": {
+      "type": "string",
+      "description": "Display form with spaces, for example +00 000 000 0001.",
+      "pattern": "^\\+[0-9]{1,3}( [0-9]{1,5}){1,6}$"
+    },
+    "isoDateTime": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC, Z suffix, optional milliseconds.",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{3})?Z$"
+    },
+    "hhmm": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+    "trustLevel": {
+      "description": "Highest first. carlos-session is never stored: only the harness asserts it, for input typed in Ottis's own session.",
+      "enum": ["carlos-session", "carlos-whatsapp", "internal-session", "allowlisted-person", "external"]
+    },
+    "verdict": { "enum": ["allow", "deny", "ask"] },
+    "action": { "enum": ["wake", "deliver", "relay", "send", "change-config", "wa-admin"] },
+    "grantKind": {
+      "enum": ["monitor", "route", "rule", "approval", "consent", "impersonation-test", "verification"]
+    },
+    "obligation": {
+      "type": "object",
+      "description": "What the caller must do when it acts on the verdict.",
+      "required": ["kind"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "hold",
+            "notify-carlos",
+            "verbatim",
+            "confirm-to-carlos",
+            "both-carlos-numbers",
+            "english",
+            "tell-in-session",
+            "sign-relay",
+            "record-grant"
+          ]
+        },
+        "until": { "$ref": "#/$defs/hhmm" }
+      }
+    },
+    "requestPath": {
+      "type": "string",
+      "description": "Dot path into the engine request.",
+      "pattern": "^(action|actor|target|message|content|context)(\\.[A-Za-z][A-Za-z0-9]*)*$"
+    },
+    "condition": {
+      "description": "all / any / not, or a leaf. {\"all\": []} is always true.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["all"],
+          "additionalProperties": false,
+          "properties": { "all": { "type": "array", "items": { "$ref": "#/$defs/condition" } } }
+        },
+        {
+          "type": "object",
+          "required": ["any"],
+          "additionalProperties": false,
+          "properties": { "any": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/condition" } } }
+        },
+        {
+          "type": "object",
+          "required": ["not"],
+          "additionalProperties": false,
+          "properties": { "not": { "$ref": "#/$defs/condition" } }
+        },
+        { "$ref": "#/$defs/leaf" }
+      ]
+    },
+    "leaf": {
+      "description": "One comparison of a request value with a literal.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["path", "op", "value"],
+          "additionalProperties": false,
+          "properties": {
+            "path": { "$ref": "#/$defs/requestPath" },
+            "op": { "enum": ["eq", "ne"] },
+            "value": { "type": ["string", "number", "boolean", "null"] }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["path", "op", "value"],
+          "additionalProperties": false,
+          "properties": {
+            "path": { "$ref": "#/$defs/requestPath" },
+            "op": { "enum": ["in", "nin"] },
+            "value": { "type": "array", "minItems": 1, "items": { "type": ["string", "number", "boolean"] } }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["path", "op", "value"],
+          "additionalProperties": false,
+          "properties": {
+            "path": { "$ref": "#/$defs/requestPath" },
+            "op": { "enum": ["gt", "gte", "lt", "lte"] },
+            "value": { "type": "number" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["path", "op", "value"],
+          "additionalProperties": false,
+          "properties": {
+            "path": { "$ref": "#/$defs/requestPath" },
+            "op": { "enum": ["exists"] },
+            "value": { "type": "boolean" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["path", "op", "value"],
+          "additionalProperties": false,
+          "properties": {
+            "path": { "$ref": "#/$defs/requestPath" },
+            "op": { "enum": ["contains"] },
+            "value": { "type": ["string", "number", "boolean"] }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["path", "op", "value"],
+          "additionalProperties": false,
+          "properties": {
+            "path": { "$ref": "#/$defs/requestPath" },
+            "op": { "enum": ["matches"] },
+            "value": { "type": "string", "minLength": 1, "maxLength": 500 },
+            "flags": { "type": "string", "pattern": "^[imsu]{0,4}$" }
+          }
+        }
+      ]
+    }
+  }
+}

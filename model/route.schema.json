@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ottis:model:route",
+  "title": "Route",
+  "description": "A standing path between a chat and a session. in: chat to session (Ottis relays). out: session to chat (the session may have Ottis send). Active only while its grant is active. Collection: routes.",
+  "type": "object",
+  "required": ["_id", "chatId", "sessionId", "direction", "in", "out", "grantId", "notifyCarlos", "status", "createdAt", "updatedAt"],
+  "additionalProperties": false,
+  "properties": {
+    "_id": { "$ref": "urn:ottis:model:common#/$defs/routeId" },
+    "chatId": { "$ref": "urn:ottis:model:common#/$defs/chatId" },
+    "sessionId": { "$ref": "urn:ottis:model:common#/$defs/sessionId" },
+    "direction": { "enum": ["in", "out", "both"] },
+    "in": { "type": ["string", "null"], "description": "What Ottis relays to the session. null when direction is out.", "maxLength": 1000 },
+    "out": { "type": ["string", "null"], "description": "What the session may have Ottis send. null when direction is in.", "maxLength": 1000 },
+    "grantId": { "$ref": "urn:ottis:model:common#/$defs/grantId" },
+    "notifyCarlos": { "type": "boolean", "description": "Carlos is told each time something goes out on this route." },
+    "signature": { "type": "string", "description": "Prefix or sign-off agreed for this route.", "minLength": 1, "maxLength": 200 },
+    "status": { "enum": ["active", "closed"] },
+    "closedAt": { "$ref": "urn:ottis:model:common#/$defs/isoDateTime" },
+    "createdAt": { "$ref": "urn:ottis:model:common#/$defs/isoDateTime" },
+    "updatedAt": { "$ref": "urn:ottis:model:common#/$defs/isoDateTime" }
+  },
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": { "direction": { "enum": ["in"] }, "in": { "type": "string", "minLength": 1 }, "out": { "type": "null" } }
+    },
+    {
+      "type": "object",
+      "properties": { "direction": { "enum": ["out"] }, "in": { "type": "null" }, "out": { "type": "string", "minLength": 1 } }
+    },
+    {
+      "type": "object",
+      "properties": {
+        "direction": { "enum": ["both"] },
+        "in": { "type": "string", "minLength": 1 },
+        "out": { "type": "string", "minLength": 1 }
+      }
+    }
+  ]
+}

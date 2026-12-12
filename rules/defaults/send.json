@@ -1,0 +1,239 @@
+[
+  {
+    "_id": "rule:send.ottis-down",
+    "action": "send",
+    "priority": 1000,
+    "effect": "deny",
+    "when": {"path": "context.ottisRunning", "op": "ne", "value": true},
+    "reason": "shutdown",
+    "obligations": [{"kind": "hold"}],
+    "enabled": true,
+    "locked": true,
+    "source": {"from": "global rules: nothing is sent while shut down"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:send.do-not-contact",
+    "action": "send",
+    "priority": 990,
+    "effect": "deny",
+    "when": {
+      "all": [
+        {"path": "target.person", "op": "exists", "value": true},
+        {"path": "target.person.doNotContact", "op": "ne", "value": false}
+      ]
+    },
+    "reason": "do-not-contact",
+    "obligations": [],
+    "enabled": true,
+    "locked": true,
+    "source": {"from": "global rules"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:send.secrets",
+    "action": "send",
+    "priority": 980,
+    "effect": "deny",
+    "when": {
+      "all": [
+        {"path": "content.hasSecrets", "op": "ne", "value": false},
+        {"path": "target.chat.mode", "op": "ne", "value": "carlos"}
+      ]
+    },
+    "reason": "no-secrets",
+    "obligations": [],
+    "enabled": true,
+    "locked": true,
+    "source": {"from": "global rules + decision 6"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:send.carlos-active",
+    "action": "send",
+    "priority": 950,
+    "effect": "deny",
+    "when": {
+      "all": [
+        {"path": "target.chat.mode", "op": "eq", "value": "carlos"},
+        {"path": "context.carlosActiveInSession", "op": "ne", "value": false},
+        {"path": "actor.trust", "op": "ne", "value": "carlos-session"}
+      ]
+    },
+    "reason": "carlos-in-session",
+    "obligations": [{"kind": "tell-in-session"}],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "Carlos rules: unless he is active in session"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:send.quiet-hours",
+    "action": "send",
+    "priority": 900,
+    "effect": "deny",
+    "when": {
+      "all": [
+        {
+          "any": [
+            {"path": "context.localHour", "op": "gte", "value": 22},
+            {"path": "context.localHour", "op": "lt", "value": 8},
+            {"path": "context.localHour", "op": "exists", "value": false}
+          ]
+        },
+        {"path": "content.urgent", "op": "ne", "value": true},
+        {"path": "target.chat.mode", "op": "ne", "value": "carlos"}
+      ]
+    },
+    "reason": "quiet-hours",
+    "obligations": [{"kind": "hold", "until": "08:00"}],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "global rules + decision 5"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:send.watch-only",
+    "action": "send",
+    "priority": 880,
+    "effect": "ask",
+    "when": {
+      "all": [
+        {"path": "target.chat.watchOnly", "op": "eq", "value": true},
+        {"path": "actor.trust", "op": "ne", "value": "carlos-session"}
+      ]
+    },
+    "reason": "watch-only",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "guard-send.js"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:send.carlos-session",
+    "action": "send",
+    "priority": 850,
+    "effect": "allow",
+    "when": {"path": "actor.trust", "op": "eq", "value": "carlos-session"},
+    "reason": "carlos-session",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "docs/phase-1.md section 6"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:send.carlos-wa-new-recipient",
+    "action": "send",
+    "priority": 800,
+    "effect": "ask",
+    "when": {
+      "all": [
+        {"path": "actor.trust", "op": "eq", "value": "carlos-whatsapp"},
+        {"path": "target.chat.mode", "op": "eq", "value": "off"}
+      ]
+    },
+    "reason": "confirm-in-session",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "memory notes: relay approval"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:send.carlos-whatsapp",
+    "action": "send",
+    "priority": 790,
+    "effect": "allow",
+    "when": {"path": "actor.trust", "op": "eq", "value": "carlos-whatsapp"},
+    "reason": "carlos-whatsapp",
+    "obligations": [{"kind": "confirm-to-carlos"}],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "memory notes: relay approval"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:send.reach-carlos",
+    "action": "send",
+    "priority": 700,
+    "effect": "allow",
+    "when": {
+      "all": [
+        {"path": "target.chat.mode", "op": "eq", "value": "carlos"},
+        {"path": "actor.trust", "op": "eq", "value": "internal-session"}
+      ]
+    },
+    "reason": "reach-carlos",
+    "obligations": [{"kind": "verbatim"}, {"kind": "both-carlos-numbers"}, {"kind": "english"}],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "Carlos rules"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:send.ottis-answers",
+    "action": "send",
+    "priority": 600,
+    "effect": "allow",
+    "when": {
+      "all": [
+        {"path": "actor.id", "op": "eq", "value": "session:ottis"},
+        {"path": "context.replyToAddressed", "op": "eq", "value": true},
+        {"path": "target.chat.replyPolicy", "op": "eq", "value": "answer-addressed"},
+        {"path": "target.chat.mode", "op": "in", "value": ["address-gated", "pass-all"]}
+      ]
+    },
+    "reason": "answers-addressed",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "chat rules: answer when addressed"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:send.route-out",
+    "action": "send",
+    "priority": 500,
+    "effect": "allow",
+    "when": {
+      "all": [
+        {"path": "actor.trust", "op": "eq", "value": "internal-session"},
+        {"path": "context.route.out", "op": "eq", "value": true}
+      ]
+    },
+    "reason": "route {{context.route.id}}",
+    "obligations": [{"kind": "verbatim"}],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "chat-map-routes.json routes out/both"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  },
+  {
+    "_id": "rule:send.needs-ok",
+    "action": "send",
+    "priority": 0,
+    "effect": "ask",
+    "when": {"all": []},
+    "reason": "needs-ok",
+    "obligations": [],
+    "enabled": true,
+    "locked": false,
+    "source": {"from": "guard-send.js not allowlisted; global rules"},
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-05T00:00:00.000Z"
+  }
+]

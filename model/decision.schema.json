@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ottis:model:decision",
+  "title": "Engine decision",
+  "description": "Output of decide(request, ruleset): the verdict, the rule that decided it, why, and the rules tried on the way.",
+  "type": "object",
+  "required": ["verdict", "ruleId", "reason", "obligations", "trace"],
+  "additionalProperties": false,
+  "properties": {
+    "verdict": { "$ref": "urn:ottis:model:common#/$defs/verdict" },
+    "ruleId": {
+      "type": "string",
+      "description": "A rule id, or engine:no-match (no rule held; deny) or engine:invalid-request (deny).",
+      "pattern": "^(rule:[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)+|engine:(no-match|invalid-request))$"
+    },
+    "reason": { "type": "string", "minLength": 1, "maxLength": 300 },
+    "obligations": { "type": "array", "items": { "$ref": "urn:ottis:model:common#/$defs/obligation" } },
+    "trace": {
+      "type": "array",
+      "description": "Rules tried, in order, ending with the one that decided.",
+      "items": {
+        "type": "object",
+        "required": ["ruleId", "priority", "effect", "matched"],
+        "additionalProperties": false,
+        "properties": {
+          "ruleId": { "$ref": "urn:ottis:model:common#/$defs/ruleId" },
+          "priority": { "type": "integer", "minimum": 0, "maximum": 1000 },
+          "effect": { "$ref": "urn:ottis:model:common#/$defs/verdict" },
+          "matched": { "type": "boolean" },
+          "why": {
+            "type": "string",
+            "description": "For a miss, the first leaf that failed, e.g. 'message.trivial eq true: got false'. Text values are shown as <text>.",
+            "maxLength": 300
+          }
+        }
+      }
+    }
+  }
+}

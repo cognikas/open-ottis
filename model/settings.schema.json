@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ottis:model:settings",
+  "title": "Settings",
+  "description": "One document of harness parameters that are not verdicts (thresholds that decide verdicts live in rules). Collection: settings.",
+  "type": "object",
+  "required": ["_id", "timezone", "ottis", "limits", "batching", "followUpWindowSec", "retentionDays", "triage", "updatedAt"],
+  "additionalProperties": false,
+  "properties": {
+    "_id": { "enum": ["settings:main"] },
+    "timezone": { "type": "string", "description": "IANA zone for quiet hours and local times.", "pattern": "^[A-Za-z_]+(/[A-Za-z_]+)*$" },
+    "ottis": {
+      "type": "object",
+      "required": ["sessionId", "waIds", "phone"],
+      "additionalProperties": false,
+      "properties": {
+        "sessionId": { "$ref": "urn:ottis:model:common#/$defs/sessionId" },
+        "waIds": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "urn:ottis:model:common#/$defs/dmWaId" } },
+        "phone": { "$ref": "urn:ottis:model:common#/$defs/phone" }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "required": ["perChatPer10Min", "perSenderPer10Min", "globalPerHour"],
+      "additionalProperties": false,
+      "properties": {
+        "perChatPer10Min": { "type": "integer", "minimum": 1 },
+        "perSenderPer10Min": { "type": "integer", "minimum": 1 },
+        "globalPerHour": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "batching": {
+      "type": "object",
+      "required": ["quietSec", "maxWaitSec"],
+      "additionalProperties": false,
+      "properties": {
+        "quietSec": { "type": "integer", "minimum": 0 },
+        "maxWaitSec": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "followUpWindowSec": { "type": "integer", "minimum": 0 },
+    "retentionDays": { "type": "integer", "minimum": 1 },
+    "morningBrief": { "$ref": "urn:ottis:model:common#/$defs/hhmm" },
+    "triage": {
+      "type": "object",
+      "required": ["enabled", "mode"],
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "mode": { "enum": ["shadow", "enforce"] }
+      }
+    },
+    "guidance": {
+      "type": "array",
+      "description": "Global prose rules for Ottis's prompt that are not machine rules yet.",
+      "items": { "type": "string", "minLength": 1, "maxLength": 1000 }
+    },
+    "updatedAt": { "$ref": "urn:ottis:model:common#/$defs/isoDateTime" }
+  }
+}

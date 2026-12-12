@@ -1,0 +1,11 @@
+{
+  "_id": "chat:fake-partner-main",
+  "name": "Fake Partner (main number)",
+  "type": "dm",
+  "waIds": ["000000000000001@lid", "00000000001@c.us"],
+  "personId": "person:fake-partner",
+  "monitoring": { "mode": "off", "watchOnly": false, "triage": "off" },
+  "replyPolicy": "ask-first",
+  "createdAt": "2026-12-05T13:00:00.000Z",
+  "updatedAt": "2026-12-05T13:00:00.000Z"
+}

@@ -1,0 +1,6 @@
+{
+  "action": "send",
+  "actor": { "kind": "session", "id": "session:fake-builder", "trust": "carlos-said-so", "channel": "a2a" },
+  "target": { "kind": "chat", "id": "chat:fake-family" },
+  "context": { "now": "2026-12-05T15:00:00.000Z" }
+}

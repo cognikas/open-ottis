@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ottis:model:relay",
+  "title": "Relay",
+  "description": "An open item: a reply Ottis is waiting for, or a send or relay that is held. Replaces the open-relays memory note. Collection: relays.",
+  "type": "object",
+  "required": ["_id", "kind", "status", "from", "to", "summary", "createdAt", "updatedAt"],
+  "additionalProperties": false,
+  "properties": {
+    "_id": { "$ref": "urn:ottis:model:common#/$defs/relayId" },
+    "kind": {
+      "description": "await-reply: relay the reply back when it comes. held-send: a send waiting. held-relay: an inbound message waiting for its session.",
+      "enum": ["await-reply", "held-send", "held-relay"]
+    },
+    "status": { "enum": ["open", "held", "done", "cancelled"] },
+    "from": { "$ref": "#/$defs/endpoint" },
+    "to": { "$ref": "#/$defs/endpoint" },
+    "routeId": { "$ref": "urn:ottis:model:common#/$defs/routeId" },
+    "grantId": { "$ref": "urn:ottis:model:common#/$defs/grantId" },
+    "heldReason": { "enum": ["quiet-hours", "session-offline", "needs-ok", "ottis-down"] },
+    "heldUntil": { "$ref": "urn:ottis:model:common#/$defs/isoDateTime" },
+    "summary": { "type": "string", "description": "Short label, not the message.", "minLength": 1, "maxLength": 300 },
+    "contentRef": { "type": "string", "description": "File path or message id of what is held.", "maxLength": 500 },
+    "text": { "type": "string", "description": "Verbatim text to send. Local database only.", "maxLength": 65536 },
+    "decision": {
+      "type": "object",
+      "required": ["verdict", "ruleId"],
+      "additionalProperties": false,
+      "properties": {
+        "verdict": { "$ref": "urn:ottis:model:common#/$defs/verdict" },
+        "ruleId": { "type": "string", "minLength": 1, "maxLength": 200 }
+      }
+    },
+    "createdAt": { "$ref": "urn:ottis:model:common#/$defs/isoDateTime" },
+    "updatedAt": { "$ref": "urn:ottis:model:common#/$defs/isoDateTime" },
+    "closedAt": { "$ref": "urn:ottis:model:common#/$defs/isoDateTime" }
+  },
+  "anyOf": [
+    { "type": "object", "properties": { "status": { "enum": ["open", "done", "cancelled"] } } },
+    { "type": "object", "required": ["heldReason"], "properties": { "status": { "enum": ["held"] }, "heldReason": {} } }
+  ],
+  "$defs": {
+    "endpoint": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "chatId": { "$ref": "urn:ottis:model:common#/$defs/chatId" },
+        "sessionId": { "$ref": "urn:ottis:model:common#/$defs/sessionId" },
+        "personId": { "$ref": "urn:ottis:model:common#/$defs/personId" }
+      }
+    }
+  }
+}

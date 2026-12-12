@@ -1,0 +1,28 @@
+# Secrets and local state
+.env
+*.key
+*.local.*
+backups/
+data/
+# Each setup's own (template: SOUL.example.md)
+SOUL.md
+
+# The repo holds code only: docs/, internal/, personal agent settings and the machine-only CLAUDE.md stay off it.
+docs/
+internal/
+.claude/settings.local.json
+/CLAUDE.md
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Dependencies
+node_modules/
+
+# Build output (the panel)
+.next/
+next-env.d.ts
+*.tsbuildinfo

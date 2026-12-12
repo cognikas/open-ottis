@@ -1,0 +1,14 @@
+{
+  "_id": "route:fake-family--fake-builder",
+  "chatId": "chat:fake-family",
+  "sessionId": "session:fake-builder",
+  "direction": "both",
+  "in": "Messages that concern the fake project, verbatim with sender, number and local time.",
+  "out": "Work messages and files the session asks for, after Ottis checks them.",
+  "grantId": "grant:20261205-fake-route",
+  "notifyCarlos": true,
+  "signature": "From the fake-builder session, sent by Ottis",
+  "status": "active",
+  "createdAt": "2026-12-05T13:00:00.000Z",
+  "updatedAt": "2026-12-05T13:00:00.000Z"
+}

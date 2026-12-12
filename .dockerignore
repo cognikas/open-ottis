@@ -1,0 +1,35 @@
+# Build context of panel/Dockerfile and tools/Dockerfile (the repo root). Deny everything, then allow only what the images need.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!auth/
+!rules/
+!model/
+!db/collections.js
+!db/load-policy.js
+!db/panel-collections.json
+!db/tools-collections.json
+!db/policy-write.js
+# The HTTP guards shared by the panel and the tools service.
+!http/
+# The proposal checks reuse the seed's pure modules; never its local manual file.
+!seed/*.js
+!policy/
+!scripts/lib/env.mjs
+# The box client the tools service imports (exactly these six; never testing.js).
+!harness/box/index.js
+!harness/box/client.js
+!harness/box/config.js
+!harness/box/settings.js
+!harness/box/state.js
+!harness/box/transport.js
+!panel/
+!tools/
+panel/node_modules
+panel/.next
+panel/tsconfig.tsbuildinfo
+**/*.md
+**/.env*
+**/*.local.*
+**/data/

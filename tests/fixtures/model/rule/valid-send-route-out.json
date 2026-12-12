@@ -1,0 +1,25 @@
+{
+  "_id": "rule:send.route-out",
+  "action": "send",
+  "priority": 500,
+  "effect": "allow",
+  "when": {
+    "all": [
+      { "path": "actor.trust", "op": "in", "value": ["internal-session"] },
+      { "path": "context.route.out", "op": "eq", "value": true },
+      { "not": { "path": "target.person.doNotContact", "op": "eq", "value": true } },
+      { "any": [
+        { "path": "content.kind", "op": "in", "value": ["text", "file"] },
+        { "path": "content.kind", "op": "exists", "value": false }
+      ] },
+      { "path": "context.localHour", "op": "gte", "value": 0 }
+    ]
+  },
+  "reason": "route {{context.route.id}} allows out",
+  "obligations": [{ "kind": "verbatim" }, { "kind": "hold", "until": "07:00" }],
+  "enabled": true,
+  "locked": false,
+  "source": { "from": "chat-map-routes.json routes[].direction", "grantId": "grant:20261205-fake-route" },
+  "createdAt": "2026-12-05T13:00:00.000Z",
+  "updatedAt": "2026-12-05T13:00:00.000Z"
+}

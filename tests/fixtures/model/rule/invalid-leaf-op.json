@@ -1,0 +1,12 @@
+{
+  "_id": "rule:wake.named",
+  "action": "wake",
+  "priority": 450,
+  "effect": "allow",
+  "when": { "all": [{ "path": "message.text", "op": "regex", "value": "ottis" }] },
+  "reason": "named",
+  "enabled": true,
+  "locked": false,
+  "createdAt": "2026-12-05T13:00:00.000Z",
+  "updatedAt": "2026-12-05T13:00:00.000Z"
+}

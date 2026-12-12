@@ -1,0 +1,11 @@
+{
+  "_id": "settings:other",
+  "timezone": "Etc/UTC",
+  "ottis": { "sessionId": "session:ottis", "waIds": ["000000000000010@lid"], "phone": "+00 000 000 0010" },
+  "limits": { "perChatPer10Min": 20, "perSenderPer10Min": 10, "globalPerHour": 100 },
+  "batching": { "quietSec": 15, "maxWaitSec": 60 },
+  "followUpWindowSec": 45,
+  "retentionDays": 5,
+  "triage": { "enabled": true, "mode": "shadow" },
+  "updatedAt": "2026-12-05T13:00:00.000Z"
+}
