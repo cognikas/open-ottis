@@ -64,7 +64,7 @@ export function privilegesOf(role) {
     if (!out.has(resource.db)) out.set(resource.db, new Map());
     const byColl = out.get(resource.db);
     assert.ok(!byColl.has(resource.collection), `one privilege per collection: ${resource.db}.${resource.collection}`);
-    byColl.set(resource.collection, [...actions].sort());
+    byColl.set(resource.collection, [...actions].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0)));
   }
   return out;
 }

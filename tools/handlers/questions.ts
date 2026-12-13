@@ -73,7 +73,7 @@ export function newRef(): string {
 const isRef = (s: string): boolean => s.length === 4 && [...s].every((c) => REF_LETTERS.includes(c)) && new Set(s).size === 4;
 
 // "KTRW ...", "Q-KTRW ...", "[Q-KTRW] ...", any case; the ref must end there.
-const LEADING_REF = /^\s*\[?\s*(?:q\s*-\s*)?([a-z]{4})(?![\p{L}\p{N}])\]?[\s:,.;!\-–—]*/iu;
+const LEADING_REF = /^\s*(?:\[\s*)?(?:q\s*-\s*)?([a-z]{4})(?![\p{L}\p{N}])\]?[\s:,.;!\-–—]*/iu;
 
 /** The ref a text starts with, upper-cased, or null. */
 export function refAtStart(text: string): string | null {
@@ -91,12 +91,17 @@ export function withoutRef(text: string, ref: string): string {
 const YES = new Set(['yes', 'y', 'sí', 'si', 'ok', 'dale', '1']);
 const NO = new Set(['no', 'n', 'nope', 'nah', '0']);
 
+const TRAILING = /[\s.!?¡¿,;:…"'“”«»]/u;
+
 /** The text as a bare answer is read: case and the punctuation around it ignored. */
 function bare(text: string): string {
-  return text
+  const s = text
     .normalize('NFC')
     .toLowerCase()
-    .replace(/^[\s¡¿"'“”«»]+|[\s.!?¡¿,;:…"'“”«»]+$/gu, '');
+    .replace(/^[\s¡¿"'“”«»]+/u, '');
+  let end = s.length;
+  while (end > 0 && TRAILING.test(s[end - 1] as string)) end--;
+  return s.slice(0, end);
 }
 
 /** A bare yes (§6.2): yes, y, sí, si, ok, dale, 1; case and end punctuation ignored. */

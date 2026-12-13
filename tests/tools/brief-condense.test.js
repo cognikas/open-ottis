@@ -48,9 +48,9 @@ describe('the call budget', () => {
   });
 
   test('an answer is cut and stripped of format characters', async () => {
-    const run = newRun(stubBox(() => answer(`fake‮word ${'z'.repeat(3000)}`)), 3);
+    const run = newRun(stubBox(() => answer(`fake\u202eword ${'z'.repeat(3000)}`)), 3);
     const out = await condenseGroup(run, 'G', ['a']);
-    assert.ok(!out.includes('‮'));
+    assert.ok(!out.includes('\u202e'));
     assert.ok(out.length < 1600 && out.endsWith('[…cut]'));
   });
 });

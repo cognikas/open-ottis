@@ -383,3 +383,33 @@ describe("the view's answers_question: a closed shape, ids and short text only",
     assert.equal(isAnswersQuestion(m.answersQuestion), true);
   });
 });
+
+describe('linear-time ref and yes reading', () => {
+  const N = 100_000;
+  const timed = (fn) => {
+    const t0 = performance.now();
+    const out = fn();
+    return [out, performance.now() - t0];
+  };
+
+  test('refAtStart: a long run of spaces answers fast and as before', () => {
+    const text = ' '.repeat(N) + '!';
+    const [out, ms] = timed(() => refAtStart(text));
+    assert.equal(out, null);
+    assert.ok(ms < 250, `took ${ms} ms`);
+    assert.equal(refAtStart('  [ Q - ktrw ]: yes'), 'KTRW');
+    assert.equal(refAtStart('[KTRW] yes'), 'KTRW');
+  });
+
+  test('isBareYes: a long run of end punctuation answers fast and as before', () => {
+    const text = 'x' + ' '.repeat(N) + 'x';
+    const [out, ms] = timed(() => isBareYes(text));
+    assert.equal(out, false);
+    assert.ok(ms < 250, `took ${ms} ms`);
+    const [yes, ms2] = timed(() => isBareYes('¡"' + ' '.repeat(N) + 'Sí' + '!?. '.repeat(N / 4)));
+    assert.equal(yes, true);
+    assert.ok(ms2 < 250, `took ${ms2} ms`);
+    assert.equal(isBareYes('  Yes!! '), true);
+    assert.equal(isBareYes('   '), false);
+  });
+});

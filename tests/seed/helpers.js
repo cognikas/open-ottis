@@ -19,7 +19,7 @@ export const plan = (s = sources(), now = NOW) => planSeed(s, { now, defaults: d
 
 export const byId = (list, id) => list.find((d) => d._id === id);
 export const codes = (warnings) => warnings.map((w) => w.code);
-export const blockingCodes = (warnings) => [...new Set(warnings.filter((w) => w.severity === 'blocking').map((w) => w.code))].sort();
+export const blockingCodes = (warnings) => [...new Set(warnings.filter((w) => w.severity === 'blocking').map((w) => w.code))].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
 
 export function deepFreeze(o) {
   if (o !== null && typeof o === 'object' && !Object.isFrozen(o)) {

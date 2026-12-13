@@ -321,7 +321,7 @@ describe('the upload sweep (S4): an upload is kept only while its post waits, an
 describe('file names: the shared hidden-character rule (B10 review 10)', () => {
   test('a filler, an unassigned code point and a line separator are refused; the slash rules stay', async () => {
     await withEnv({}, async (t) => {
-      for (const name of ['invㅤoice.pdf', 'inv͸oice.pdf', 'fake plan.pdf', 'fake plan.pdf', 'fake/plan.pdf', 'fake\\plan.pdf', 'fake\tplan.pdf']) {
+      for (const name of ['inv\u3164oice.pdf', 'inv\u0378oice.pdf', 'fake\u2028plan.pdf', 'fake\u2029plan.pdf', 'fake/plan.pdf', 'fake\\plan.pdf', 'fake\tplan.pdf']) {
         const r = await t.postFile({ chat_id: 'chat:fake-group', name }, FILES.pdf);
         assert.deepEqual([r.status, r.json.error], [400, 'invalid-input'], JSON.stringify(name));
       }
@@ -331,7 +331,7 @@ describe('file names: the shared hidden-character rule (B10 review 10)', () => {
 
   test('pinned: the Braille blank is refused; an emoji selector after a visible character is taken', async () => {
     await withEnv({}, async (t) => {
-      assert.equal((await t.postFile({ chat_id: 'chat:fake-group', name: 'fake⠀plan.pdf' }, FILES.pdf)).status, 400);
+      assert.equal((await t.postFile({ chat_id: 'chat:fake-group', name: 'fake\u2800plan.pdf' }, FILES.pdf)).status, 400);
       const r = await t.postFile({ chat_id: 'chat:fake-group', name: 'fake plan❤️.pdf' }, FILES.pdf);
       assert.equal(r.status, 200, r.text);
       assert.equal(sentTo(t, WA.group)[0].name, 'fake plan❤️.pdf');

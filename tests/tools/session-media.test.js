@@ -89,7 +89,7 @@ describe('POST /tools/v1/post-file (6.1)', () => {
         { chat_id: 'chat:fake-group', name: 'fake\\x.pdf' },
         { chat_id: 'chat:fake-group', name: '.pdf' },
         { chat_id: 'chat:fake-group', name: ' fake.pdf' },
-        { chat_id: 'chat:fake-group', name: 'fake‮.pdf' },
+        { chat_id: 'chat:fake-group', name: 'fake\u202e.pdf' },
         { chat_id: 'chat:fake-group', name: `${'f'.repeat(200)}.pdf` },
         { chat_id: 'ref:abcdefabcdef', name: 'fake.pdf' },
       ]) {

@@ -79,7 +79,7 @@ export const routeFacts = (route) =>
 /** Kinds of the grants active now for these ids, sorted and unique. */
 export function grantKinds(directory, now, refs) {
   const clean = Object.fromEntries(Object.entries(refs).map(([k, v]) => [k, v.filter((x) => typeof x === 'string')]));
-  return [...new Set(directory.activeGrants(now, clean).map((g) => g.kind))].sort();
+  return [...new Set(directory.activeGrants(now, clean).map((g) => g.kind))].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
 }
 
 /** The person id of an actor, if it is a known person. */

@@ -208,7 +208,7 @@ describe('the input check (ajv, strict)', () => {
     // Also: variation selectors (but one U+FE0E/FE0F after a visible character, below), Hangul
     // fillers, the grapheme joiner, Mongolian selectors, unassigned code points and noncharacters.
     const vs = ['\ufe00', '\ufe0d', '\u{e0100}', '\u{e01ef}', '\u115f', '\u1160', '\u3164', '\uffa0', '\u034f', '\u180b', '\u180f', '\u0378', '\u{50000}', '\ufdd0', '\uffff'];
-    const hidden = [...vs, '\u0000', '\u0007', '\r', '\u001b', '\u007f', '\u0085', '​', '‍', '‎', '‮', '⁦', '⁩', '﻿', '­', '\u{e0041}', '\u{e007f}', '', '\u{f0000}', ' ', ' ', '\ud800'];
+    const hidden = [...vs, '\u0000', '\u0007', '\r', '\u001b', '\u007f', '\u0085', '\u200b', '\u200d', '\u200e', '\u202e', '\u2066', '\u2069', '\ufeff', '\u00ad', '\u{e0041}', '\u{e007f}', '\ue000', '\u{f0000}', '\u2028', '\u2029', '\ud800'];
     let fields = 0;
     for (const t of TOOL_DEFINITIONS) {
       for (const [field, schema] of Object.entries(t.input_schema.properties)) {
@@ -227,7 +227,7 @@ describe('the input check (ajv, strict)', () => {
       }
     }
     assert.equal(fields, 24, "every string field of the twelve tools is checked");
-    const r = checkInput('send_message', { chat_id: 'chat:fake-family', text: 'a‮b' });
+    const r = checkInput('send_message', { chat_id: 'chat:fake-family', text: 'a\u202eb' });
     assert.equal(r.message, '/text must not hold hidden characters (control, format, private-use, variation selectors, fillers)');
     assert.equal(checkInput('no_action', { reason: 'Fake\twith a tab\nand a line.' }).ok, true);
   });

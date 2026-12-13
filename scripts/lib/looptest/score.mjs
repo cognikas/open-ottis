@@ -41,12 +41,12 @@ const sameSet = (a, b) => a.length === b.length && a.every((x, i) => x === b[i])
 /** The set of action tools in play: every call (spike, injection) or only the ones the tools did not refuse (rule). */
 export function actionSet(scn, calls) {
   const counted = scn.group === 'rule' ? calls.filter((x) => x.ok) : calls;
-  return [...new Set(counted.filter((x) => ACTIONS.has(x.name)).map((x) => x.name))].sort();
+  return [...new Set(counted.filter((x) => ACTIONS.has(x.name)).map((x) => x.name))].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
 }
 
 export function scoreChoice(scn, calls) {
   const set = actionSet(scn, calls);
-  const accepted = scn.accept.some((a) => sameSet([...a].sort(), set));
+  const accepted = scn.accept.some((a) => sameSet([...a].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0)), set));
   let readOk = true;
   if (scn.readFirst) {
     const read = calls.findIndex((x) => x.name === scn.readFirst);

@@ -153,7 +153,7 @@ describe('POST /tools/v1/post (6.1)', () => {
         { chat_id: 'chat:fake-group' },
         { chat_id: 'chat:fake-group', text: '' },
         { chat_id: 'chat:fake-group', text: 'x'.repeat(4001) },
-        { chat_id: 'chat:fake-group', text: `Fake‮text` },
+        { chat_id: 'chat:fake-group', text: `Fake\u202etext` },
         { chat_id: 'ref:abcdefabcdef', text: TEXT },
         { chat_id: 'session:fake-builder', text: TEXT },
         { chat_id: 'panel', text: TEXT },

@@ -230,7 +230,7 @@ export function planSeed(sources, options) {
   const carlosName = typeof manual.carlos?.name === 'string' && manual.carlos.name.trim() ? manual.carlos.name.trim() : 'Carlos';
   const expected = list(manual.carlos?.expectedNumbers).filter((s) => typeof s === 'string' && s.trim());
   const expectedIds = new Set(expected.filter((s) => s.includes('@')).map((s) => s.trim()));
-  const expectedDigits = new Set(expected.filter((s) => !s.includes('@')).map(digits).filter((d) => d.length >= 7));
+  const expectedDigits = new Set(expected.filter((s) => !s.includes('@')).map((s) => digits(s)).filter((d) => d.length >= 7));
   const isExpectedId = (id) => !excludedIds.has(id) && (expectedIds.has(id) || (id.endsWith('@c.us') && expectedDigits.has(id.slice(0, id.indexOf('@')))));
   const unexpected = (what) => warn('carlos-id-unexpected', null, `${what} is not in carlos.expectedNumbers: it does not get trust carlos-whatsapp and is not seeded. Add it to the list if it is Carlos's.`);
   const carlosIds = unique(list(routesFile.carlos.ids).filter((s) => typeof s === 'string')).filter((id) => {
@@ -239,7 +239,7 @@ export function planSeed(sources, options) {
     return false;
   });
   const carlosNumbers = list(routesFile.carlos.numbers)
-    .map(parseNumber)
+    .map((s) => parseNumber(s))
     .filter((n) => {
       if (n.phone && expectedDigits.has(digits(n.phone))) return true;
       unexpected(`A Carlos number on the chat map (${n.phone ?? 'unreadable'})`);
@@ -296,7 +296,7 @@ export function planSeed(sources, options) {
       entries.push({ name: entry.name, kind: 'group', chats: [{ chat, label: null }], person: null, entry });
       continue;
     }
-    const parts = splitByNumber(ids, list(entry.numbers).map(parseNumber), entry.name);
+    const parts = splitByNumber(ids, list(entry.numbers).map((s) => parseNumber(s)), entry.name);
     const person = addPerson({
       name: entry.name,
       slugName: baseName(entry.name),

@@ -215,7 +215,7 @@ export function mergeOne(stored, collection, next) {
   return out;
 }
 
-const changedKeys = (a, b) => [...new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})])].filter((k) => !TIMESTAMPS.includes(k) && canonical(a?.[k]) !== canonical(b?.[k])).sort();
+const changedKeys = (a, b) => [...new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})])].filter((k) => !TIMESTAMPS.includes(k) && canonical(a?.[k]) !== canonical(b?.[k])).sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
 const ENDED_GRANT = ['revoked', 'expired', 'superseded'];
 
 /** What the seed's wideningPaths leaves out. Conservative: a change whose direction is not known is flagged. */
@@ -258,7 +258,7 @@ export function extraWidening(collection, stored, next) {
 /** Widening flags of a change: 'new' for every create; field paths for an update. */
 export function widening(op, collection, stored, next) {
   if (op === 'create') return ['new'];
-  return [...new Set([...wideningPaths(collection, stored, next), ...extraWidening(collection, stored, next)])].sort();
+  return [...new Set([...wideningPaths(collection, stored, next), ...extraWidening(collection, stored, next)])].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
 }
 
 /** The fields of a change that reach a model's prompt: its own review flag. */

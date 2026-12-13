@@ -52,7 +52,7 @@ describe('ids and checks', () => {
       [{ bytes, mime: 'application/pdf' }, '../a.pdf', undefined],
       [{ bytes, mime: 'application/pdf' }, 'a\\b.pdf', undefined],
       [{ bytes, mime: 'application/pdf' }, 'a\u0000.pdf', undefined],
-      [{ bytes, mime: 'application/pdf' }, 'a‮.pdf', undefined],
+      [{ bytes, mime: 'application/pdf' }, 'a\u202e.pdf', undefined],
       [{ bytes, mime: 'application/pdf' }, '..', undefined],
       [{ bytes, mime: 'application/pdf' }, undefined, 'c'.repeat(1025)],
     ]) {

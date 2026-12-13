@@ -43,7 +43,7 @@ export function canonical(v) {
   if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`;
   // A Date or driver type has no own keys: compare its JSON form.
   if (v && typeof v === 'object' && ![Object.prototype, null].includes(Object.getPrototypeOf(v))) return JSON.stringify(v);
-  if (v && typeof v === 'object') return `{${Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`;
+  if (v && typeof v === 'object') return `{${Object.keys(v).sort((x, y) => (x < y ? -1 : x > y ? 1 : 0)).filter((k) => v[k] !== undefined).map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`;
   return JSON.stringify(v);
 }
 
@@ -61,7 +61,7 @@ const isPlain = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 export function fieldDiff(before, after, path = '') {
   if (canonical(before) === canonical(after)) return [];
   if (isPlain(before) && isPlain(after)) {
-    const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort();
+    const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
     return keys.flatMap((k) => (path === '' && TIMESTAMPS.has(k) ? [] : fieldDiff(before[k], after[k], path ? `${path}.${k}` : k)));
   }
   if (Array.isArray(before) && Array.isArray(after) && before.length === after.length) {
@@ -175,7 +175,7 @@ export function wideningPaths(collection, stored, next) {
   return out;
 }
 
-const sameSet = (a, b) => canonical([...new Set(a ?? [])].sort()) === canonical([...new Set(b ?? [])].sort());
+const sameSet = (a, b) => canonical([...new Set(a ?? [])].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0))) === canonical([...new Set(b ?? [])].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0)));
 
 /** A rate cap that lets more through: removed, exempted from the global cap, higher maxima or a shorter window. */
 function capWidened(was, cap) {
@@ -217,7 +217,7 @@ export function compareWithStored(planned, stored, opts = {}) {
         else r.changed.push({ doc, stored: cur, ...u, diff, widening: wideningPaths(collection, cur, u.next) });
       }
     }
-    for (const id of [...have.keys()].sort()) {
+    for (const id of [...have.keys()].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0))) {
       if (want.has(id)) continue;
       (owned.has(id) ? r.owned : r.stale).push(id);
     }
