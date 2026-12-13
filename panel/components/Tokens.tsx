@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createTokenAction, killSwitchAction, revokeAnyTokenAction, revokeOwnTokenAction } from '../app/actions/tokens.ts';
 import type { TokenView } from '../lib/server/tokens.ts';
@@ -47,6 +47,7 @@ export function TokenCreate({
 }) {
   const runCritical = useCritical();
   const router = useRouter();
+  const scopeId = useId();
   const [kind, setKind] = useState<Kind>('personal');
   const [purpose, setPurpose] = useState('');
   const [chosen, setChosen] = useState<string[]>([]);
@@ -154,17 +155,18 @@ export function TokenCreate({
           <legend className="mb-1 text-sm font-medium">Scopes</legend>
           <div className="space-y-1">
             {allowed.map((s) => (
-              <label key={s} className="flex items-start gap-2 text-sm">
+              <div key={s} className="flex items-start gap-2 text-sm">
                 <input
+                  id={`${scopeId}-${s}`}
                   type="checkbox"
                   className="mt-0.5"
                   checked={chosen.includes(s)}
                   onChange={(e) => setChosen((c) => (e.target.checked ? [...c, s] : c.filter((x) => x !== s)))}
                 />
-                <span>
+                <label htmlFor={`${scopeId}-${s}`}>
                   <Mono>{s}</Mono> <span className="text-xs text-slate-500">{SCOPE_HELP[s] ?? ''}</span>
-                </span>
-              </label>
+                </label>
+              </div>
             ))}
           </div>
         </fieldset>
