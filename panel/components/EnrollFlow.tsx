@@ -69,7 +69,7 @@ export function EnrollFlow() {
     );
   }
 
-  const grouped = secret.secret.replace(/=+$/, '').match(/.{1,4}/g)?.join(' ') ?? secret.secret;
+  const grouped = secret.secret.replace(/(?<!=)=+$/, '').match(/.{1,4}/g)?.join(' ') ?? secret.secret;
   return (
     <form onSubmit={finish} className="space-y-5">
       <div>

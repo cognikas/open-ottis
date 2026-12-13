@@ -20,7 +20,7 @@ export function isCatchAll(rule) {
 /**
  * Checks each rule against its schema, _id uniqueness and prefix (rule:<action>.<name>), `matches` regex
  * safety, {{path}} placeholders, and a catch-all per action.
- * @param {object[]} rules
+ * @param {unknown[]} rules
  * @returns {string[]} errors, empty when the ruleset is usable
  */
 export function validateRuleset(rules) {

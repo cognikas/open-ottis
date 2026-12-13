@@ -34,7 +34,7 @@ const MAX_TEXT = 65536; // request.schema.json message.text maxLength
 
 /**
  * Builds the `wake` request for an incoming OpenWA message.
- * @param {{msg: object, sentKeys?: Set<string>|string[], isFollowUp?: boolean|((chatWaId, senderWaId) => boolean)}} input
+ * @param {{msg: unknown, sentKeys?: Set<string>|string[], isFollowUp?: boolean|((chatWaId, senderWaId) => boolean)}} input
  *   sentKeys: messageKey() of the messages Ottis sent; isFollowUp: the conversation-window answer
  * @param directory  from buildDirectory
  * @param {string} now  ISO time

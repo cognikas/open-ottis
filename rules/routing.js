@@ -39,7 +39,7 @@ function slugify(name) {
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+    .replace(/^-+|(?<!-)-+$/g, '');
   if (!slug) throw new Error(`cannot make an id from the name ${JSON.stringify(name)}; pass opts.id`);
   return slug;
 }

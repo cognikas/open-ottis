@@ -50,7 +50,7 @@ function checkRule(rule) {
 
 /**
  * @param {object} request  an engine request (model/request.schema.json), facts already resolved
- * @param {{version?: string, rules: object[]}} ruleset  rules that passed validateRuleset
+ * @param {{version?: string, rules: unknown[]}} ruleset  rules that passed validateRuleset (each is checked again)
  * @returns {{verdict: 'allow'|'deny'|'ask', ruleId: string, reason: string, obligations: object[], trace: object[]}}
  *
  * Enabled locked rules are tried first. An invalid request is denied (engine:invalid-request); with no

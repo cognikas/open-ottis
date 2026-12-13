@@ -2,9 +2,16 @@
 // then deletes itself; fails the build if a shell or applet is left. Run in exec form, as node.
 //   node strip-shell.mjs [root]   (root defaults to /; the tests pass a temporary tree)
 import { existsSync, lstatSync, readdirSync, readlinkSync, statSync, unlinkSync } from 'node:fs';
-import { isAbsolute, join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 
 const root = resolve(process.argv[2] ?? '/');
+// Only the image root, or a test tree in the OS temp folder: a stray argument never points it at real files.
+const TMP = resolve(tmpdir()) + sep;
+if (root !== resolve('/') && !root.startsWith(TMP)) {
+  console.error(`strip-shell: refusing root ${root}: only / or a folder inside ${TMP}`);
+  process.exit(1);
+}
 const DIRS = ['bin', 'sbin', 'usr/bin', 'usr/sbin', 'usr/local/bin', 'usr/local/sbin'];
 const BUSYBOX = join(root, 'bin/busybox');
 
