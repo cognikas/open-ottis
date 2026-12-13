@@ -151,6 +151,21 @@ describe('gate: the test-gate.js cases', () => {
     assert.equal(isTrivial('fine by me'), false);
   });
 
+  test('isTrivial: which laughs count, and near-laughs fail fast up to the 64 KiB cap', () => {
+    for (const t of ['jajaja', 'JAJA jeje', 'lol', 'lolllol', 'lol lol', 'xd :v', 'jsjs!!']) assert.equal(isTrivial(t), true, t);
+    for (const t of ['lolol', 'lolo', 'ja ok']) assert.equal(isTrivial(t), false, t);
+    const timed = (text) => {
+      const t0 = performance.now();
+      assert.equal(isTrivial(text), false);
+      return performance.now() - t0;
+    };
+    // Short first: a backtracking regex takes about a second here, so it fails instead of hanging below.
+    assert.ok(timed('loll'.repeat(26) + '#') < 50);
+    for (const unit of ['loll', 'lol ', 'ja', 'l']) {
+      assert.ok(timed(unit.repeat(Math.floor(65535 / unit.length)) + '#') < 250, unit);
+    }
+  });
+
   test('messageKey: the hex key of a serialized id', () => {
     assert.equal(messageKey(OTTIS_MSG), 'AAAA00000000000000000001');
   });

@@ -15,17 +15,19 @@ export function compareRules(a, b) {
   );
 }
 
-const PLACEHOLDER = /\{\{\s*([^{}]*?)\s*\}\}/g;
+// The capture keeps its spaces; callers trim it.
+const PLACEHOLDER = /\{\{([^{}]*)\}\}/g;
 
 /** Paths a reason may never interpolate: message text and anything under content. */
 export const isPrivatePath = (path) => isTextPath(path) || path === 'content' || path.startsWith('content.');
 
 /** The {{path}} placeholders of a reason, in order. */
-export const placeholdersOf = (reason) => [...String(reason).matchAll(PLACEHOLDER)].map((m) => m[1]);
+export const placeholdersOf = (reason) => [...String(reason).matchAll(PLACEHOLDER)].map((m) => m[1].trim());
 
 /** Fills {{path}} from the request; message.text and content show as <redacted>, a missing value as "unknown". */
 export function interpolate(reason, request) {
-  const out = String(reason).replace(PLACEHOLDER, (_, path) => {
+  const out = String(reason).replace(PLACEHOLDER, (_, inner) => {
+    const path = inner.trim();
     if (!PATH_RE.test(path) || isPrivatePath(path)) return '<redacted>';
     const v = getPath(request, path);
     if (v === undefined) return 'unknown';

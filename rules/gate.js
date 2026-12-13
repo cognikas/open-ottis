@@ -3,7 +3,8 @@
 import { resolveActor } from './trust.js';
 import { actorPersonId, chatTarget, grantKinds, isoNow, localHour, lookupChat, optionalBoolean, requireBoolean } from './facts.js';
 
-const LAUGH_ONLY = /^(?:j+a+|j+e+|j+i+|h+a+|h+e+|x+d+|l+o+l+|js+|:v|[\s!¡?¿.,~])+$/i;
+// Adjacent "lol"s are one chain (inner l-runs of 2 or more), so every text has a single parse.
+const LAUGH_ONLY = /^(?:j+a+|j+e+|j+i+|h+a+|h+e+|x+d+|l+o+(?:l{2,}o+)*l+(?!l)|js+|:v|[\s!¡?¿.,~])+$/i;
 const EMOJI_OR_PUNCT = /[\uFE0F\p{Extended_Pictographic}\p{Emoji_Modifier}\u200D\s\p{P}\p{S}]/gu;
 
 // WhatsApp serialized ids look like "true_<chat>_<KEY>_<participant>"; the hex KEY is stable across forms

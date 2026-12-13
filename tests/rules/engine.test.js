@@ -391,6 +391,14 @@ describe('engine: reasons and {{path}}', () => {
     assert.equal(interpolate('{{not a path}}', req), '<redacted>');
   });
 
+  test('spaces around a {{path}} are trimmed; an unclosed one fails fast', () => {
+    const req = request();
+    assert.equal(interpolate('{{   message.fromMe   }}/{{ }}', req), 'false/<redacted>');
+    const t0 = performance.now();
+    assert.ok(interpolate('{{' + ' '.repeat(2000) + 'x', req).startsWith('{{'));
+    assert.ok(performance.now() - t0 < 50);
+  });
+
   test('obligations come from the deciding rule', () => {
     const obligations = [{ kind: 'hold', until: '08:00' }, { kind: 'notify-carlos' }];
     assert.deepEqual(run([rule('r', 1, 'deny', ALWAYS, { obligations })]).obligations, obligations);
