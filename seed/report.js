@@ -3,7 +3,7 @@
 import { maskText } from './mask.js';
 import { INSERT_ONLY, RUNTIME_FIELDS, SEED_OWNED, sameDoc } from './diff.js';
 
-const cell = (v) => String(v ?? '').replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ');
+const cell = (v) => String(v ?? '').replace(/\|/g, '\\|').replace(/(?<!\s)\s*\n\s*/g, ' ');
 const short = (v, n = 160) => {
   const s = v === undefined ? '(absent)' : JSON.stringify(v);
   return s.length > n ? `${s.slice(0, n - 1)}…` : s;

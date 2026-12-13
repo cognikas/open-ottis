@@ -192,8 +192,10 @@ async function main() {
       database = { ok: false, detail: `not reachable (${e.name})` };
     }
 
-    const decide = (planFile, a = { comparison, merged, locked }) =>
-      writeBlockers({ warnings: plan.warnings, validation, planned: checks, database, comparison: a.comparison, merged: a.merged, locked: a.locked, spot, planFile });
+    const decide = (planFile, assessed) => {
+      const a = assessed ?? { comparison, merged, locked };
+      return writeBlockers({ warnings: plan.warnings, validation, planned: checks, database, comparison: a.comparison, merged: a.merged, locked: a.locked, spot, planFile });
+    };
     // the plan file is written before --write is decided
     const render = (w, b, r = null) => renderPlan({ now, write: w, refused: r, sources, database, comparison, plan, validation, checks, merged, locked, spot, defaults, blockers: b });
     const planFile = writePlan(out, render(null, decide({ written: true, ignored: true })));

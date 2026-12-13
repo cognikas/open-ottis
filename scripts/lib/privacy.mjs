@@ -2,7 +2,8 @@
 // tests/privacy.test.js (the working tree) and scripts/guard-staged.mjs (staged content). Fake
 // shapes that pass: see tests/privacy.test.js. Findings carry line, kind and length, never the value.
 
-const WA_ID = /[0-9][0-9-]*@(?:c\.us|g\.us|lid|s\.whatsapp\.net)/g;
+// Starts only at the first digit of a run of digits and hyphens.
+const WA_ID = /[0-9](?<![0-9]-*[0-9])[0-9-]*@(?:c\.us|g\.us|lid|s\.whatsapp\.net)/g;
 const FAKE_WA_ID = /^(?:120363)?0+[1-9][0-9]{0,2}@/;
 const PHONE = /(?<![\w)\]])\+[0-9][0-9 ().-]*[0-9]/g;
 const FAKE_PHONE = /^\+00 000[0-9 ]*$/;

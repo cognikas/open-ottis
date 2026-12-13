@@ -106,8 +106,8 @@ export function resolveMaskedId(given: string, candidates: Iterable<string>): st
   return null;
 }
 
-// Shapes found inside free text (guidance, notes, trace lines).
-const TEXT_WA_ID = /[0-9][0-9-]*@(?:c\.us|g\.us|lid|s\.whatsapp\.net)/g;
+// Shapes found inside free text (guidance, notes, trace lines). A WhatsApp id starts only at the first digit of a run.
+const TEXT_WA_ID = /[0-9](?<![0-9]-*[0-9])[0-9-]*@(?:c\.us|g\.us|lid|s\.whatsapp\.net)/g;
 const TEXT_PHONE = /(?<![\w)\]])\+[0-9][0-9 ().-]*[0-9]/g;
 const TEXT_GROUPED = /(?<![\w+/.:-])[0-9]+(?:[ .-][0-9]+)+(?![\w/])/g;
 const TEXT_RUN = /(?<![A-Za-z0-9_:+-])[0-9]{9,}(?![A-Za-z0-9_])/g;

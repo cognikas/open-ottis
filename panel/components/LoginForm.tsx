@@ -94,7 +94,6 @@ export function LoginForm() {
             onChange={(e) => setCode(backup ? e.target.value.slice(0, 32) : e.target.value.replace(/\D/g, '').slice(0, 6))}
             inputMode={backup ? 'text' : 'numeric'}
             autoComplete="one-time-code"
-            autoFocus
             required
           />
         </label>
@@ -121,7 +120,7 @@ export function LoginForm() {
     <form onSubmit={signIn} className="space-y-4">
       <label className="block text-sm">
         <span className="mb-1 block font-medium">Email</span>
-        <input type="email" className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" maxLength={254} required autoFocus />
+        <input type="email" className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" maxLength={254} required />
       </label>
       <label className="block text-sm">
         <span className="mb-1 block font-medium">Password</span>

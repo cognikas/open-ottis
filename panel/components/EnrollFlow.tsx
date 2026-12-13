@@ -59,7 +59,7 @@ export function EnrollFlow() {
       <form onSubmit={start} className="space-y-4">
         <label className="block text-sm">
           <span className="mb-1 block font-medium">Confirm your password</span>
-          <input type="password" className={inputClass} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" maxLength={128} required autoFocus />
+          <input type="password" className={inputClass} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" maxLength={128} required />
         </label>
         {message ? <p className="text-sm text-rose-600 dark:text-rose-400">{message}</p> : null}
         <button type="submit" className={buttonClass} disabled={busy || password.length === 0}>

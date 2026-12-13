@@ -11,7 +11,7 @@ export function slugify(name) {
 }
 
 /** A name without a trailing "(...)": "Fake Friend (Friend Full Name)" -> "Fake Friend". */
-export const baseName = (name) => String(name ?? '').replace(/\s*\([^()]*\)\s*$/, '').trim() || String(name ?? '').trim();
+export const baseName = (name) => String(name ?? '').replace(/(?<!\s)\s*\([^()]*\)\s*$/, '').trim() || String(name ?? '').trim();
 
 /** A short, stable hash of a string (FNV-1a, 32 bits, base 36, 6 characters). Not for secrets. */
 export function shortHash(text) {
