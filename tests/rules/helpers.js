@@ -22,7 +22,7 @@ const FAKE_WA_ID = /^(120363)?0+[1-9][0-9]{0,2}@(g\.us|c\.us|lid)$/;
 /** WhatsApp ids and phone numbers in a text that are not fake. */
 export function nonFakeData(text) {
   const bad = [];
-  for (const m of text.match(/[0-9-]+@(g\.us|c\.us|lid)/g) || []) if (!FAKE_WA_ID.test(m)) bad.push(m);
+  for (const m of text.match(/(?<![0-9-])[0-9-]+@(g\.us|c\.us|lid)/g) || []) if (!FAKE_WA_ID.test(m)) bad.push(m);
   for (const m of text.match(/\+[0-9][0-9 ]*/g) || []) if (!m.startsWith('+00 ')) bad.push(m.trim());
   return bad;
 }

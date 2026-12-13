@@ -1,6 +1,7 @@
 // Masks WhatsApp ids, phone numbers and long digit runs down to the last 4 digits.
 
-const WA_ID = /[0-9][0-9-]*@(?:c\.us|g\.us|lid|s\.whatsapp\.net)/g;
+// Starts only at the first digit of a run of digits and hyphens.
+const WA_ID = /[0-9](?<![0-9]-*[0-9])[0-9-]*@(?:c\.us|g\.us|lid|s\.whatsapp\.net)/g;
 const PHONE = /(?<![\w)\]])\+[0-9][0-9 ().-]*[0-9]/g;
 // Digit groups joined by single spaces, dashes or dots, standing alone (not in a word, hash, date path, masked value or grant/relay id).
 const NUMBER = /(?<![\w•+/.-])(?<!(?:grant|relay):)[0-9]+(?:[ .-][0-9]+)*(?![\w•/])/g;

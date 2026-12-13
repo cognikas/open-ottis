@@ -7,7 +7,7 @@ PWFILE=/run/mongot-secrets/passwordFile
 
 # Compose does not stop on an empty or missing secret; check it here.
 pw_len=$(tr -d '\n' < "$SECRET" 2>/dev/null | wc -c) || pw_len=0
-if [ "$pw_len" -lt 16 ]; then
+if [[ "$pw_len" -lt 16 ]]; then
   echo "OTTIS_MONGOT_PASSWORD must be set in .env (at least 16 characters)" >&2
   exit 1
 fi

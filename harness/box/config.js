@@ -36,7 +36,7 @@ function ipv6Groups(addr) {
   if (!net.isIPv6(addr)) return null;
   let text = addr;
   // an embedded IPv4 tail (::ffff:1.2.3.4) as two groups
-  const v4 = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text);
+  const v4 = /(?<!\d)(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text);
   if (v4) {
     const [a, b, c, d] = v4.slice(1).map(Number);
     text = `${text.slice(0, v4.index)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;

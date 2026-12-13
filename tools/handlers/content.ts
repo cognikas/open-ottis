@@ -120,7 +120,8 @@ export function hasSecrets(text: string): boolean {
 
 /** holdsPhone's rule (tools/names.ts): seven numeric characters anywhere. */
 const PHONE_DIGITS = 7;
-const EMAIL = /[^\s@<>()]+@[^\s@<>()]+\.[^\s@<>()]{2,}/;
+/** Used with test() only: one allowed character before the @ is enough, so the search starts at each @. */
+const EMAIL = /(?<=[^\s@<>()])@[^\s@<>()]+\.[^\s@<>()]{2,}/;
 /** A name's word counts on its own from this many letters, unless it is a stopword. */
 const NAME_TOKEN_LETTERS = 3;
 
