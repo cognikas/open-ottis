@@ -7,7 +7,7 @@ export function slugify(name) {
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+    .replace(/^-+|(?<!-)-+$/g, '');
 }
 
 /** A name without a trailing "(...)": "Fake Friend (Friend Full Name)" -> "Fake Friend". */
@@ -39,7 +39,7 @@ function withoutNumbers(slug) {
   return slug
     .replace(DIGIT_RUN, (run) => (isNumberRun(run) ? run.slice(0, run.length - afterDate(run).length) : run))
     .replace(/-{2,}/g, '-')
-    .replace(/^-+|-+$/g, '');
+    .replace(/^-+|(?<!-)-+$/g, '');
 }
 
 /** A 3-character hash for slugs that would have carried a number: lossy on purpose, so it cannot be reversed. */
@@ -233,7 +233,7 @@ export function grantFromProse(text, year, timeZone) {
 /** "+00 000 000 0001 (main)" -> {phone: "+00 000 000 0001", label: "main"}. */
 export function parseNumber(text) {
   const s = String(text ?? '').trim();
-  const m = /^(\+[0-9][0-9 ]*[0-9])\s*(?:\((.*)\))?\s*$/.exec(s);
+  const m = /^(\+[0-9][0-9 ]*[0-9])\s*(?:\((.*)\)\s*)?$/.exec(s);
   if (!m) return { phone: null, label: null, raw: s };
   return { phone: m[1].replace(/\s+/g, ' '), label: m[2] ? m[2].trim() : null, raw: s };
 }

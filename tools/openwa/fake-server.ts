@@ -185,7 +185,7 @@ export async function startFakeOpenWaServer(opts: FakeServerOptions = {}): Promi
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const url = new URL(req.url ?? '/', 'http://fake.invalid');
+    const url = new URL(req.url ?? '/', 'https://fake.invalid');
     const key = req.headers['x-api-key'];
     requests.push({ method: req.method ?? '', path: url.pathname, withKey: key !== undefined, keyOk: key === apiKey });
     requests.splice(0, Math.max(0, requests.length - MAX_KEPT_REQUESTS));

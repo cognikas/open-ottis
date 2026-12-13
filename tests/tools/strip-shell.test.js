@@ -4,7 +4,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -104,6 +104,21 @@ describe('removing the shell from the image', () => {
       assert.match(r.stderr, /no busybox/);
     } finally {
       rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test('a root other than / or a temp folder is refused before anything is read', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ottis-strip-'));
+    try {
+      const script = join(dir, 'strip.mjs');
+      copyFileSync(SCRIPT, script);
+      // A folder that does not exist: even without the check, nothing would be touched.
+      const r = run(script, join(homedir(), 'ottis-strip-shell-not-a-root'));
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /refusing root/);
+      assert.ok(existsSync(script), 'the script did not delete itself');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 

@@ -19,7 +19,8 @@ export function senderLabel(dir: SendDirectory, m: Pick<WaMessage, 'sender' | 'f
   const name = senderName(dir, m.sender, m.fromMe);
   // An excluded person is never hinted at, not even by a masked number (relay refuses them anyway).
   if (name !== UNKNOWN_SENDER || !m.sender || isExcludedSender(dir, m.sender)) return name;
-  return maskNumber(m.sender.replace(/@.*$/, '')) ?? UNKNOWN_SENDER;
+  // Only the first @ of a line may start the match: same result as /@.*$/, read once.
+  return maskNumber(m.sender.replace(/@(?<!@.*?@).*$/, '')) ?? UNKNOWN_SENDER;
 }
 
 /** A stored sender as a session may see it: a fit name, a masked number, or Unknown sender. */

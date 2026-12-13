@@ -94,7 +94,9 @@ const NEVER = /(^|\/)(vbaproject[^/]*|vbadata\.xml)$|\.bin$|(^|\/)(embeddings|ac
 const PRINTER = new RegExp(`^xl/(printerSettings)/(printerSettings)${N}\\.bin$`);
 const never = (name: string): boolean => NEVER.test(name) && !PRINTER.test(name);
 /** A name that could read as a path out of the archive, or another name in some reader. */
-const UNSAFE = /[\u0000\\]|^\/|(^|\/)\.\.(\/|$)/;
+const UNSAFE = /\\|^\/|(^|\/)\.\.(\/|$)/;
+/** NUL is checked apart from UNSAFE, so the regex holds no control character. */
+const NUL = String.fromCharCode(0);
 
 const startsWith = (bytes: Buffer, magic: Buffer): boolean => bytes.length >= magic.length && bytes.subarray(0, magic.length).equals(magic);
 
@@ -154,7 +156,7 @@ function office(bytes: Buffer): UploadKind | null {
   if (!names || names.length === 0) return null;
   // Plain names, each once: no two equal, or equal but for case (one reader may take either).
   const lower = new Set(names.map((n) => n.toLowerCase()));
-  if (lower.size !== names.length || names.some((n) => n.length === 0 || UNSAFE.test(n) || never(n))) return null;
+  if (lower.size !== names.length || names.some((n) => n.length === 0 || n.includes(NUL) || UNSAFE.test(n) || never(n))) return null;
   const doc = lower.has('word/document.xml');
   const book = lower.has('xl/workbook.xml');
   if (doc === book) return null; // neither, or both
