@@ -92,10 +92,10 @@ describe('POST /tools/v1/call: the steps', () => {
   test('invalid input is invalid-input with the path and rule (not the value); B6 may replace it', async () => {
     const t = await startApp({ events: known() });
     try {
-      const r = await call(t, envelope('send_message', { chat_id: 'chat:fake-family', text: 'Fake ‮ text', extra: 'fake-extra-value' }));
+      const r = await call(t, envelope('send_message', { chat_id: 'chat:fake-family', text: 'Fake \u202e text', extra: 'fake-extra-value' }));
       assertToolError(r.json, 'invalid-input');
       assert.match(r.json.content.message, /^The input is invalid: \/ must NOT have additional properties\.$/);
-      const hidden = await call(t, envelope('send_message', { chat_id: 'chat:fake-family', text: 'Fake ‮ text' }));
+      const hidden = await call(t, envelope('send_message', { chat_id: 'chat:fake-family', text: 'Fake \u202e text' }));
       assert.equal(hidden.json.content.message, 'The input is invalid: /text must not hold hidden characters (control, format, private-use, variation selectors, fillers).');
     } finally {
       await t.close();

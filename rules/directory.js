@@ -11,7 +11,7 @@ const deepFreeze = (o) => {
 
 /** ISO-8601 string (or Date) -> epoch ms. Throws on anything else: time is always an input. */
 export function toMs(now) {
-  const ms = now instanceof Date ? now.getTime() : typeof now === 'string' ? Date.parse(now) : NaN;
+  const ms = now instanceof Date ? now.getTime() : typeof now === 'string' ? Date.parse(now) : Number.NaN;
   if (Number.isNaN(ms)) throw new TypeError(`expected an ISO-8601 time, got ${JSON.stringify(now)}`);
   return ms;
 }

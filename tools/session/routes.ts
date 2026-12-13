@@ -120,7 +120,7 @@ const NOT_ALLOWED_REASON = /^Not allowed: ([a-z0-9]+(-[a-z0-9]+)*)\.$/;
 const ENGINE_RETRY_S = 600;
 const UNKNOWN_MESSAGE = 'It may have gone out; it is never sent again. Nothing more to do.';
 /** A file name a session may not use, beside the shared hidden-character rule: any control (tab and line feed too), the Braille blank, a slash. */
-const NOT_IN_FILE_NAME = /[\p{Cc}⠀/\\]/u;
+const NOT_IN_FILE_NAME = /[\p{Cc}\u2800/\\]/u;
 /** What GET posts/:request_id answers for each status of the post's action. */
 const POST_STATUS: Readonly<Record<string, 'waiting' | 'sent' | 'refused' | 'expired' | 'rejected' | 'unknown'>> = Object.freeze({
   claimed: 'waiting',
@@ -568,7 +568,7 @@ export function createSessionApi(deps: SessionApiDeps) {
   async function inbox(ctx: RouteContext): Promise<void> {
     const q = queryOf(ctx.query, ['wait']);
     const w = q?.wait ?? null;
-    const wait = w !== null && WAIT.test(w) ? Number(w) : ctx.query.has('wait') ? NaN : 0;
+    const wait = w !== null && WAIT.test(w) ? Number(w) : ctx.query.has('wait') ? Number.NaN : 0;
     if (!q || !(wait >= 0 && wait <= MAX_WAIT_S)) return fail(ctx.res, 400, 'bad-request', `wait is a whole number of seconds from 0 to ${MAX_WAIT_S}, given once.`);
     let kinds = kindsFor(ctx.caller.scopes);
     const sessionId = ctx.caller.sessionId;

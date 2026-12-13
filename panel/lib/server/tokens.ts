@@ -195,7 +195,7 @@ export function planToken(role: Role, input: CreateTokenInput, ctx: PlanContext)
   }
 
   // scopesAllowed passed: every scope is grantable.
-  const scopes = [...(input.scopes as Scope[])].sort();
+  const scopes = [...(input.scopes as Scope[])].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
   return {
     ok: true,
     plan: {

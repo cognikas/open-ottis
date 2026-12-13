@@ -119,7 +119,7 @@ const groups = {
   ],
 };
 
-const expect = (d, verdict, rule, reason) => {
+const assertDecision = (d, verdict, rule, reason) => {
   assert.equal(d.verdict, verdict, JSON.stringify(d.trace));
   assert.equal(d.ruleId, `rule:wake.${rule}`);
   assert.equal(d.reason, reason);
@@ -136,15 +136,15 @@ describe('gate: the test-gate.js cases', () => {
   for (const [group, cases] of Object.entries(groups)) {
     describe(group, () => {
       for (const [name, msg, verdict, rule, reason, c, dir] of cases) {
-        test(name, () => expect(wake(msg, c, dir), verdict, rule, reason));
+        test(name, () => assertDecision(wake(msg, c, dir), verdict, rule, reason));
       }
     });
   }
 
   test('the excluded person is dropped, but the same message from a member still passes', () => {
     const msg = { ...base, chatId: GROUP_TWO, body: 'Ottis, fake request here' };
-    expect(wake({ ...msg, author: EXCLUDED_TWO_LID }), 'deny', 'excluded-person', 'excluded-person');
-    expect(wake({ ...msg, author: MEMBER }), 'allow', 'named', 'named');
+    assertDecision(wake({ ...msg, author: EXCLUDED_TWO_LID }), 'deny', 'excluded-person', 'excluded-person');
+    assertDecision(wake({ ...msg, author: MEMBER }), 'allow', 'named', 'named');
   });
 
   test('isTrivial: a short text that is not a laugh is not trivial', () => {
@@ -158,12 +158,12 @@ describe('gate: the test-gate.js cases', () => {
 
 describe('gate: impersonation-test media', () => {
   test('media in the test chat wakes Ottis while the window is open', () => {
-    expect(wake({ ...tester, type: 'ptt', body: '' }), 'allow', 'impersonation-media', 'impersonation-test');
+    assertDecision(wake({ ...tester, type: 'ptt', body: '' }), 'allow', 'impersonation-media', 'impersonation-test');
   });
 
   test('after the window, media is non-text again; unknown types never pass', () => {
-    expect(wake({ ...tester, type: 'ptt', body: '' }, ctx, expired), 'deny', 'non-text', 'non-text:ptt');
-    expect(wake({ ...tester, type: undefined, body: '' }), 'deny', 'non-text', 'non-text:unknown');
+    assertDecision(wake({ ...tester, type: 'ptt', body: '' }, ctx, expired), 'deny', 'non-text', 'non-text:ptt');
+    assertDecision(wake({ ...tester, type: undefined, body: '' }), 'deny', 'non-text', 'non-text:unknown');
   });
 });
 
@@ -173,24 +173,24 @@ describe('gate: monitoring needs an active monitor grant', () => {
   test('an expired monitor grant turns the chat off', () => {
     const dir = withGrants((g) => (g._id === 'grant:20261201-fake-group-monitor' ? { ...g, validUntil: '2026-12-05T12:59:59.000Z' } : g));
     assert.equal(build(named, ctx, dir).target.chat.mode, 'off');
-    expect(wake(named, ctx, dir), 'deny', 'not-monitored', 'not-allowlisted');
+    assertDecision(wake(named, ctx, dir), 'deny', 'not-monitored', 'not-allowlisted');
   });
 
   test('a revoked or missing monitor grant turns the chat off', () => {
     const revoked = withGrants((g) => (g._id === 'grant:20261201-fake-group-monitor' ? { ...g, status: 'revoked' } : g));
-    expect(wake(named, ctx, revoked), 'deny', 'not-monitored', 'not-allowlisted');
+    assertDecision(wake(named, ctx, revoked), 'deny', 'not-monitored', 'not-allowlisted');
     const missing = buildDirectory({ ...docs, grants: docs.grants.filter((g) => g._id !== 'grant:20261201-fake-group-monitor') });
-    expect(wake(named, ctx, missing), 'deny', 'not-monitored', 'not-allowlisted');
+    assertDecision(wake(named, ctx, missing), 'deny', 'not-monitored', 'not-allowlisted');
     const noGrantId = buildDirectory({
       ...docs,
       chats: docs.chats.map((c) => (c._id === 'chat:fake-group' ? { ...c, monitoring: { mode: 'address-gated', watchOnly: false, triage: 'off' } } : c)),
     });
-    expect(wake(named, ctx, noGrantId), 'deny', 'not-monitored', 'not-allowlisted');
+    assertDecision(wake(named, ctx, noGrantId), 'deny', 'not-monitored', 'not-allowlisted');
   });
 
   test('pass-all needs one too; carlos does not', () => {
     const dir = withGrants((g) => (g._id === 'grant:20261201-fake-passall-monitor' ? { ...g, validUntil: '2026-12-05T12:00:00.000Z' } : g));
-    expect(wake({ ...passall, body: 'can you check the fake invoice?' }, ctx, dir), 'deny', 'not-monitored', 'not-allowlisted');
+    assertDecision(wake({ ...passall, body: 'can you check the fake invoice?' }, ctx, dir), 'deny', 'not-monitored', 'not-allowlisted');
     assert.equal(build({ chatId: OWNER, from: OWNER, type: 'chat', body: 'hi' }).target.chat.mode, 'carlos');
   });
 });
@@ -199,23 +199,23 @@ describe('gate: Carlos chats (mode carlos)', () => {
   const owner = { chatId: OWNER, from: OWNER, fromMe: false, type: 'chat', timestamp: now - 5 };
 
   test('a text from Carlos wakes Ottis', () => {
-    expect(wake({ ...owner, body: 'can you check the fake list?' }), 'allow', 'carlos', 'carlos');
+    assertDecision(wake({ ...owner, body: 'can you check the fake list?' }), 'allow', 'carlos', 'carlos');
   });
 
   test('media from Carlos is dropped', () => {
-    expect(wake({ ...owner, type: 'ptt', body: '' }), 'deny', 'carlos-media', 'carlos-non-text');
+    assertDecision(wake({ ...owner, type: 'ptt', body: '' }), 'deny', 'carlos-media', 'carlos-non-text');
   });
 
   test('a captioned image from Carlos wakes Ottis', () => {
-    expect(wake({ ...owner, type: 'image', body: 'fake caption' }), 'allow', 'carlos', 'carlos');
+    assertDecision(wake({ ...owner, type: 'image', body: 'fake caption' }), 'allow', 'carlos', 'carlos');
   });
 
   test('our own message in a Carlos chat does not wake Ottis', () => {
-    expect(wake({ ...owner, fromMe: true, body: 'fake text' }), 'deny', 'not-monitored', 'not-allowlisted');
+    assertDecision(wake({ ...owner, fromMe: true, body: 'fake text' }), 'deny', 'not-monitored', 'not-allowlisted');
   });
 
   test('locked rules win: an excluded sender in a Carlos chat is dropped', () => {
-    expect(wake({ ...owner, author: EXCLUDED_LID, body: 'fake text' }), 'deny', 'excluded-person', 'excluded-person');
+    assertDecision(wake({ ...owner, author: EXCLUDED_LID, body: 'fake text' }), 'deny', 'excluded-person', 'excluded-person');
   });
 
   // docs/phase-2b.md, section 16: a forwarded message is someone else's words, never the owner's.
@@ -227,13 +227,13 @@ describe('gate: Carlos chats (mode carlos)', () => {
       assert.equal(fwd.actor.trust, 'external', String(isForwarded));
       assert.equal(fwd.actor.id, 'person:fake-owner', 'still the same person, only not trusted');
       assert.equal(fwd.actor.excluded, false);
-      expect(decide(fwd, ruleset), 'allow', 'carlos', 'carlos');
+      assertDecision(decide(fwd, ruleset), 'allow', 'carlos', 'carlos');
     }
     assert.equal(build({ ...owner, body: 'fake text', isForwarded: false }).actor.trust, 'carlos-whatsapp');
   });
 
   test('forwarded keeps an excluded sender excluded, and an allowlisted one becomes external', () => {
-    expect(wake({ ...owner, author: EXCLUDED_LID, body: 'fake text', isForwarded: true }), 'deny', 'excluded-person', 'excluded-person');
+    assertDecision(wake({ ...owner, author: EXCLUDED_LID, body: 'fake text', isForwarded: true }), 'deny', 'excluded-person', 'excluded-person');
     assert.equal(build({ ...tester, body: 'fake text', isForwarded: true }).actor.trust, 'external');
     assert.equal(build({ ...tester, body: 'fake text' }).actor.trust, 'allowlisted-person');
   });

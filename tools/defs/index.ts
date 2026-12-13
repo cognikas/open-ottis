@@ -199,7 +199,7 @@ export function canonicalJson(v: unknown): string {
     const o = v as Record<string, unknown>;
     return `{${Object.keys(o)
       .filter((k) => o[k] !== undefined)
-      .sort()
+      .sort((x, y) => (x < y ? -1 : x > y ? 1 : 0))
       .map((k) => `${JSON.stringify(k)}:${canonicalJson(o[k])}`)
       .join(',')}}`;
   }

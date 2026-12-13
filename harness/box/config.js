@@ -42,7 +42,7 @@ function ipv6Groups(addr) {
     text = `${text.slice(0, v4.index)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
   }
   const [head, tail] = text.includes('::') ? text.split('::') : [text, null];
-  const parse = (s) => (s ? s.split(':').map((h) => parseInt(h, 16)) : []);
+  const parse = (s) => (s ? s.split(':').map((h) => Number.parseInt(h, 16)) : []);
   const front = parse(head);
   const back = tail === null ? [] : parse(tail);
   const groups = tail === null ? front : [...front, ...new Array(8 - front.length - back.length).fill(0), ...back];

@@ -43,7 +43,7 @@ function canonical(v: unknown): string {
     const keys = Object.keys(o);
     if (keys.some((k) => k.startsWith('$'))) throw new TypeError('seal: a key starting with a dollar sign cannot be sealed');
     return `{${keys
-      .sort()
+      .sort((x, y) => (x < y ? -1 : x > y ? 1 : 0))
       .map((k) => `${JSON.stringify(k)}:${canonical(o[k])}`)
       .join(',')}}`;
   }

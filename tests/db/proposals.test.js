@@ -102,8 +102,8 @@ describe('proposals (ottis_test)', { skip: !enabled && 'set OTTIS_TEST_DB=1 (pnp
     // Refused before anything is stored.
     assert.equal((await createProposal(db, ADMIN, update('rule:send.secrets', { priority: 1 }), { digestKey: KEY })).code, 'locked-rule');
     assert.equal((await createProposal(db, ADMIN, update('rule:wake.named', { locked: true }), { digestKey: KEY })).code, 'forbidden-field');
-    assert.equal((await createProposal(db, ADMIN, { ...update('rule:wake.named', { priority: 1 }), reason: 'bidi ‮ text' }, { digestKey: KEY })).code, 'bad-reason');
-    assert.equal((await createProposal(db, ADMIN, update('rule:wake.named', { reason: 'fake​reason' }), { digestKey: KEY })).code, 'hidden-characters');
+    assert.equal((await createProposal(db, ADMIN, { ...update('rule:wake.named', { priority: 1 }), reason: 'bidi \u202e text' }, { digestKey: KEY })).code, 'bad-reason');
+    assert.equal((await createProposal(db, ADMIN, update('rule:wake.named', { reason: 'fake\u200breason' }), { digestKey: KEY })).code, 'hidden-characters');
     assert.equal(await proposals().countDocuments({}), 1);
     // Every refused create is audited, with its code and nothing of its values.
     const refused = await audits({ type: 'proposal.create', outcome: 'failed' });
