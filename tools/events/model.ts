@@ -183,6 +183,13 @@ export function localTime(at: Date, timeZone: string): string {
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute} ${place}`;
 }
 
+/** localTime with the English weekday after the date ("2026-12-09 Wed 10:15 <zone>"): the form the model sees as time_local. */
+export function localTimeDay(at: Date, timeZone: string): string {
+  const day = new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'short' }).format(at);
+  const t = localTime(at, timeZone);
+  return `${t.slice(0, 10)} ${day}${t.slice(10)}`;
+}
+
 const ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
 /** evt:<local date as YYYYMMDD>-<10 random letters and digits> (4.1; migration 0007's pattern). */

@@ -340,7 +340,7 @@ describe("the view's answers_question: a closed shape, ids and short text only",
   const view = (answers) => ({
     event_id: 'evt:20261209-fakeansw01',
     kind: 'wa-message',
-    time_local: '2026-12-09 10:05 Bogota',
+    time_local: '2026-12-09 Wed 10:05 Bogota',
     chat: { id: 'chat:fake-owner-main', name: 'Fake Owner', type: 'dm' },
     sender: { name: 'Fake Owner', in_contacts: true, from_carlos: true },
     addressed: true,

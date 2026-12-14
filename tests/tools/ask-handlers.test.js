@@ -9,7 +9,7 @@ import { questionIdFor } from '../../tools/handlers/questions.ts';
 import { approve, askEnv, assertModelSafe, err, HOUR, MIN, ok, partnerEvent, WA } from './ask-helpers.js';
 
 const MARKER = '-------- attached below, as written --------';
-const TRIGGER = ['The message from Fake Partner in Fake Group at 2026-12-09 10:00 Bogota:', '> Ottis, can you check the fake invoice?'];
+const TRIGGER = ['The message from Fake Partner in Fake Group at 2026-12-09 Wed 10:00 Bogota:', '> Ottis, can you check the fake invoice?'];
 
 describe('ask_carlos (5.6 row 7)', () => {
   test('a question to both numbers, as Ottis, in 6.2 format with the triggering message attached; the model gets ids only', async () => {

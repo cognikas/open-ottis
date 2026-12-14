@@ -132,7 +132,7 @@ export async function sessionEnv({ docs = sessionPolicyDocs(), running = true, p
     const view = {
       event_id: id,
       kind: 'wa-message',
-      time_local: '2026-12-09 10:05 Bogota',
+      time_local: '2026-12-09 Wed 10:05 Bogota',
       chat: { id: c._id, name: c.name, type: c.type },
       sender: { name: 'Fake Owner', in_contacts: true, from_carlos: true },
       addressed: true,

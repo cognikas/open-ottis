@@ -333,7 +333,7 @@ export function sendEnv({ docs = sendPolicyDocs(), onAsk, running = true, wrapOp
       raw,
       chatId,
       addressed,
-      view: { event_id: id, kind, time_local: '2026-12-09 10:00 Bogota', chat: chatId ? { id: chatId, name: dir.chat(chatId)?.name ?? null, type: 'group' } : null, sender: { name: 'Fake Partner', in_contacts: true, from_carlos: false }, addressed, mentions_carlos: false, forwarded: false, message: raw.body ? { id: key, text: raw.body, quoted: null, media: null } : null, answers_question: null },
+      view: { event_id: id, kind, time_local: '2026-12-09 Wed 10:00 Bogota', chat: chatId ? { id: chatId, name: dir.chat(chatId)?.name ?? null, type: 'group' } : null, sender: { name: 'Fake Partner', in_contacts: true, from_carlos: false }, addressed, mentions_carlos: false, forwarded: false, message: raw.body ? { id: key, text: raw.body, quoted: null, media: null } : null, answers_question: null },
       links: links ?? {},
       seen: { messages: [...seen, ...seenMore], chats: seenChats },
       counters: { modelCalls: 0, actions: 0, reads: 0, inputErrors: 0 },

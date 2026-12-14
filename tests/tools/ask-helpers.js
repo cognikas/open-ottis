@@ -105,7 +105,7 @@ export function askEnv({ matchDocs, loadEvent, ...opts } = {}) {
       view = { chat: c ? { id: c._id, name: c.name, type: c.type } : null, message: { id: key, text, quoted: quote ? { id: quote, text: '[question]', from: 'Ottis' } : null, media: null } };
     }
     const actor = storedActor(resolveActor(identity, s.dir));
-    const fullView = { event_id: id, kind: talk ? 'carlos-session' : 'wa-message', time_local: '2026-12-09 10:05 Bogota', sender: { name: 'Fake Owner', in_contacts: true, from_carlos: true }, addressed: true, mentions_carlos: false, forwarded: false, answers_question: null, ...view };
+    const fullView = { event_id: id, kind: talk ? 'carlos-session' : 'wa-message', time_local: '2026-12-09 Wed 10:05 Bogota', sender: { name: 'Fake Owner', in_contacts: true, from_carlos: true }, addressed: true, mentions_carlos: false, forwarded: false, answers_question: null, ...view };
     const event = { _id: id, kind: talk ? 'carlos-session' : 'wa-message', source: talk ? 'tools' : 'injector', at, dedupeKey: talk ? `talk:${raw.talkId}` : `wa:${view.chat?.id}:${key}`, raw, status: 'new' };
     s.mem.docs('events').push({ ...event, actor, chatId: view.chat?.id ?? null });
     const match = () => matcher({ db: s.db, event, actor, view: fullView, directory: matchPolicy.directory, now: s.clock.now });

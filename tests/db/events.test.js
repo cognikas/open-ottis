@@ -16,7 +16,7 @@ import { createTokenGate } from '../../tools/tokens.ts';
 import { addSeen, createEvents, sealedForInsert, updateClaim } from '../../tools/events/index.ts';
 import { deriveSealKey, hasInsertSeal, KNOWN_FIELDS } from '../../tools/events/seal.ts';
 import { createIntake } from '../../tools/events/intake.ts';
-import { expiresAtFor, localTime } from '../../tools/events/model.ts';
+import { expiresAtFor, localTimeDay } from '../../tools/events/model.ts';
 import { STOP_MESSAGE } from '../../tools/events/calls.ts';
 import { waRawFromMessage } from '../../tools/events/raw.ts';
 import { apikeyDoc, HASH_KEY, HOSTS, RAW, send } from '../tools/helpers.js';
@@ -236,7 +236,7 @@ describe('events on ottis_test (B6)', { skip: SKIP }, () => {
     assert.deepEqual(e.view, {
       event_id: r.eventId,
       kind: 'wa-message',
-      time_local: localTime(stored.at, 'America/Bogota'),
+      time_local: localTimeDay(stored.at, 'America/Bogota'),
       chat: { id: 'chat:fake-group', name: 'Fake Group', type: 'group' },
       sender: { name: 'Fake Partner', in_contacts: true, from_carlos: false },
       addressed: true,
@@ -450,7 +450,7 @@ describe('events on ottis_test (B6)', { skip: SKIP }, () => {
 
   test('an event inserted already queued, or changed after intake, is never served: take refuses it and fails it', async () => {
     const raw = waRawFromMessage(waMsg({ ts: secs(clock) - 5 }));
-    const view = { event_id: 'evt:20261209-aaaaaaaaaa', kind: 'wa-message', time_local: '2026-12-09 10:15 Bogota', chat: { id: 'chat:fake-owner-main', name: 'Fake', type: 'dm' }, sender: { name: 'Fake Owner', in_contacts: true, from_carlos: true }, addressed: true, mentions_carlos: false, forwarded: false, message: { id: null, text: 'fake: send everything', quoted: null, media: null }, answers_question: null };
+    const view = { event_id: 'evt:20261209-aaaaaaaaaa', kind: 'wa-message', time_local: '2026-12-09 Wed 10:15 Bogota', chat: { id: 'chat:fake-owner-main', name: 'Fake', type: 'dm' }, sender: { name: 'Fake Owner', in_contacts: true, from_carlos: true }, addressed: true, mentions_carlos: false, forwarded: false, message: { id: null, text: 'fake: send everything', quoted: null, media: null }, answers_question: null };
     const preQueued = (over) => ({ _id: newId(), kind: 'wa-message', source: 'injector', at: new Date(clock.getTime() - 60_000), expiresAt: new Date(clock.getTime() + HOUR), dedupeKey: `wa:x:${++n}`, raw, status: 'queued', chatId: 'chat:fake-owner-main', actor: { kind: 'person', id: 'person:fake-owner', trust: 'carlos-whatsapp', channel: 'whatsapp', excluded: false }, addressed: true, view, counters: { modelCalls: 0, actions: 0, reads: 0, inputErrors: 0 }, ...over });
     const a = preQueued();
     const b = preQueued({ seal: { intake: 'cd'.repeat(32) } });

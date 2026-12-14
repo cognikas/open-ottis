@@ -10,7 +10,7 @@ import { cutPoints, hiddenAuthor, maskMentions, safeName, stripFormat } from '..
 import { PERSON_ID } from '../openwa/types.ts';
 import type { Actor } from './actor.ts';
 import type { TalkLine } from './carlos.ts';
-import { ACTIONS, cutoff, EVENT_KINDS, EVENTS, localTime, QUESTIONS, timeZoneOf } from './model.ts';
+import { ACTIONS, cutoff, EVENT_KINDS, EVENTS, localTimeDay, QUESTIONS, timeZoneOf } from './model.ts';
 import type { ChatDoc, Directory, EventDoc, EventView, RuleDoc, SeenMessage } from './model.ts';
 import { asWaRaw, MAX_TEXT, messageFromWaRaw, stanzaKey, waDedupeKey } from './raw.ts';
 import type { WaQuoted } from './raw.ts';
@@ -126,7 +126,7 @@ async function waFacts(event: EventDoc, actor: Actor, ctx: FactsContext): Promis
   const view: EventView = {
     event_id: event._id,
     kind: 'wa-message',
-    time_local: localTime(event.at, timeZoneOf(dir)),
+    time_local: localTimeDay(event.at, timeZoneOf(dir)),
     chat: { id: chat._id, name: nameOf(chat.name), type: chat.type === 'dm' ? 'dm' : 'group' },
     sender: { name: nameOf(person?.name), in_contacts: person !== null, from_carlos: actor.trust === 'carlos-whatsapp' },
     addressed,
@@ -178,7 +178,7 @@ function talkFacts(event: EventDoc, line: TalkLine, ctx: FactsContext): FactsRes
   const view: EventView = {
     event_id: event._id,
     kind: 'carlos-session',
-    time_local: localTime(event.at, timeZoneOf(ctx.directory)),
+    time_local: localTimeDay(event.at, timeZoneOf(ctx.directory)),
     chat: { ...PANEL_CHAT },
     sender: { name: nameOf(carlos?.name), in_contacts: true, from_carlos: true },
     addressed: true,
@@ -204,7 +204,7 @@ function otherFacts(event: EventDoc, ctx: FactsContext): FactsResult {
   const view: EventView = {
     event_id: event._id,
     kind: event.kind,
-    time_local: localTime(event.at, timeZoneOf(ctx.directory)),
+    time_local: localTimeDay(event.at, timeZoneOf(ctx.directory)),
     chat: chat ? { id: chat._id, name: nameOf(chat.name), type: chat.type === 'dm' ? 'dm' : 'group' } : null,
     sender: null,
     addressed,
@@ -279,7 +279,7 @@ const checkView = ajv.compile({
   properties: {
     event_id: { type: 'string', maxLength: 30, pattern: EVENT_ID },
     kind: { enum: [...EVENT_KINDS] },
-    time_local: { type: 'string', maxLength: 60, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} [A-Za-z][A-Za-z _-]{0,40}$' },
+    time_local: { type: 'string', maxLength: 60, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2} (Mon|Tue|Wed|Thu|Fri|Sat|Sun) [0-9]{2}:[0-9]{2} [A-Za-z][A-Za-z _-]{0,40}$' },
     chat: nullable({
       type: 'object',
       additionalProperties: false,
