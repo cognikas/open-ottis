@@ -40,7 +40,7 @@ function tree() {
 const run = (script, root) => spawnSync(process.execPath, [script, root], { encoding: 'utf8' });
 
 describe('removing the shell from the image', () => {
-  test('busybox and every applet link go, node stays, the script deletes itself', { skip: !canSymlink() && 'symlinks cannot be made here' }, () => {
+  test('busybox and every applet link go, node stays, the script deletes itself', { skip: (process.platform === 'win32' && 'absolute applet links are POSIX paths') || (!canSymlink() && 'symlinks cannot be made here') }, () => {
     const { root, script } = tree();
     try {
       const r = run(script, root);
