@@ -60,7 +60,7 @@ export const boxFail = (code, extra = {}) => ({ ok: false, code, ...extra });
 export const VIEW = Object.freeze({
   event_id: EVENT,
   kind: 'wa-message',
-  time_local: '2026-12-09 10:15 Bogota',
+  time_local: '2026-12-09 Wed 10:15 Bogota',
   chat: { id: 'chat:fake-group', name: 'Fake Group', type: 'group' },
   sender: { name: 'Fake Partner', in_contacts: true, from_carlos: false },
   addressed: true,

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { Binary, Decimal128, Long, MongoNetworkError, MongoServerError, MongoServerSelectionError, ObjectId, Timestamp } from 'mongodb';
 import { eventActor, auditActor, ottisActor, storedActor } from '../../tools/events/actor.ts';
 import { carlosUserId } from '../../tools/events/carlos.ts';
-import { localTime, newEventId, timeZoneOf } from '../../tools/events/model.ts';
+import { localTime, localTimeDay, newEventId, timeZoneOf } from '../../tools/events/model.ts';
 import { asWaRaw, messageFromWaRaw, stanzaKey, waDedupeKey, waRawFromMessage } from '../../tools/events/raw.ts';
 import { isView, namedMatch } from '../../tools/events/view.ts';
 import { isSeen } from '../../tools/events/seen.ts';
@@ -32,6 +32,19 @@ describe('the event id and the local time', () => {
     assert.equal(localTime(NOW, 'America/Bogota'), '2026-12-09 10:15 Bogota');
     assert.equal(localTime(NOW, 'Etc/UTC'), '2026-12-09 15:15 UTC');
     assert.equal(timeZoneOf(directory()), 'America/Bogota');
+  });
+
+  test('localTimeDay adds the English weekday after the date; the weekday is the local one', () => {
+    assert.equal(localTimeDay(NOW, 'America/Bogota'), '2026-12-09 Wed 10:15 Bogota');
+    assert.equal(localTimeDay(NOW, 'Etc/UTC'), '2026-12-09 Wed 15:15 UTC');
+    // 2026-12-14 02:30 UTC is still Sunday the 13th in Bogota, and already Monday in UTC and Tokyo.
+    const LATE = new Date('2026-12-14T02:30:00.000Z');
+    assert.equal(localTimeDay(LATE, 'America/Bogota'), '2026-12-13 Sun 21:30 Bogota');
+    assert.equal(localTimeDay(LATE, 'Etc/UTC'), '2026-12-14 Mon 02:30 UTC');
+    assert.equal(localTimeDay(LATE, 'Asia/Tokyo'), '2026-12-14 Mon 11:30 Tokyo');
+  });
+
+  test('the zone helpers', () => {
     assert.equal(timeZoneOf(null), 'UTC');
     assert.equal(timeZoneOf({ settings: { timezone: 'Not/AZone' } }), 'UTC');
   });
@@ -197,7 +210,7 @@ describe('the view (4.2) and addressed', () => {
   const example = {
     event_id: 'evt:20261209-abcdefghij',
     kind: 'wa-message',
-    time_local: '2026-12-09 10:15 Bogota',
+    time_local: '2026-12-09 Wed 10:15 Bogota',
     chat: { id: 'chat:fake-family', name: 'Fake family', type: 'group' },
     sender: { name: 'Fake partner', in_contacts: true, from_carlos: false },
     addressed: true,

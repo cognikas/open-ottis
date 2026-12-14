@@ -55,8 +55,8 @@ const IS_ROUTE_ID = new RegExp(ROUTE_ID);
 const IS_QUESTION_ID = new RegExp(QUESTION_ID);
 const REF = /^[A-Z]{4}$/;
 const MIME = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,127}$/;
-/** A local time as localTime writes it (tools/events/model.ts): the zone's place, or GMT±N for Etc/GMT±N. */
-const TIME = /^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} ([A-Za-z][A-Za-z _-]{0,40}|GMT[+-][0-9]{1,2})$/;
+/** A local time as localTime or localTimeDay writes it (tools/events/model.ts): the weekday is optional; the zone's place, or GMT±N for Etc/GMT±N. */
+const TIME = /^[0-9]{4}-[0-9]{2}-[0-9]{2}( (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun))? [0-9]{2}:[0-9]{2} ([A-Za-z][A-Za-z _-]{0,40}|GMT[+-][0-9]{1,2})$/;
 
 type Doc = Record<string, unknown>;
 const rec = (v: unknown): Doc | null => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Doc) : null);

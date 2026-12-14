@@ -121,6 +121,14 @@ describe("a long poll's token, checked again (B10 review 16)", () => {
 });
 
 describe('the time of a relay (B10 review 18)', () => {
+  test('a time with the weekday (time_local) and one without (stored earlier) are both shown', async () => {
+    await withEnv({}, async (t) => {
+      t.items().push(item({ time: '2026-12-09 Wed 10:00 Bogota' }), item({ time: '2026-12-09 10:00 Bogota' }), item({ time: '2026-12-09 Xyz 10:00 Bogota' }));
+      const page = await t.inbox();
+      assert.deepEqual(page.json.items.map((i) => i.time), ['2026-12-09 Wed 10:00 Bogota', '2026-12-09 10:00 Bogota', null]);
+    });
+  });
+
   test('a time in an Etc/GMT zone is shown; one of another shape is null', async () => {
     await withEnv({}, async (t) => {
       t.items().push(item({ time: '2026-12-09 10:00 GMT+5' }), item({ time: '2026-12-09 10:00 GMT-12' }), item({ time: '2026-12-09 10:00 <b>Bogota</b>' }));

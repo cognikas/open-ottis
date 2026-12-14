@@ -6,7 +6,7 @@ import type { Db } from 'mongodb';
 import type { ToolsCaller } from '../tokens.ts';
 import { eventActor, storedActor } from '../events/actor.ts';
 import type { Actor } from '../events/actor.ts';
-import { ACTIONS, EVENTS, expiresAtFor, newEventId, QUESTIONS, TEST_DB, timeZoneOf, localTime, ZERO_COUNTERS } from '../events/model.ts';
+import { ACTIONS, EVENTS, expiresAtFor, newEventId, QUESTIONS, TEST_DB, timeZoneOf, localTimeDay, ZERO_COUNTERS } from '../events/model.ts';
 import type { Directory, EventDoc, EventView, KnownEvent } from '../events/model.ts';
 import { insertSeal, intakeSeal } from '../events/seal.ts';
 import { isView } from '../events/view.ts';
@@ -60,7 +60,7 @@ export async function sessionRequestEvent(
     const view: EventView = {
       event_id: id,
       kind: 'session-request',
-      time_local: localTime(r.now, tz),
+      time_local: localTimeDay(r.now, tz),
       chat: null,
       sender: { name: safeName(r.session.name), in_contacts: false, from_carlos: false },
       addressed: false,
