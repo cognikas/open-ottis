@@ -14,10 +14,9 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MongoClient } from 'mongodb';
 import { loadPolicy } from '../db/load-policy.js';
-import { decide, deliverRequest, wakeRequest } from '../rules/index.js';
+import { admit } from '../harness/listener/admit.js';
 import { readEnv } from './lib/env.mjs';
-import { expiresAtFor, newEventId, TEST_DB, timeZoneOf } from '../tools/events/model.ts';
-import { messageFromWaRaw, waDedupeKey, waRawFromMessage } from '../tools/events/raw.ts';
+import { TEST_DB } from '../tools/events/model.ts';
 
 export const INJECT_DB = TEST_DB;
 const MAX_MESSAGES = 200;
@@ -28,8 +27,6 @@ export function assertTestDb(name) {
   if (name !== INJECT_DB) throw new Error(`inject-event: refusing database ${JSON.stringify(String(name)).slice(0, 40)}; only ${INJECT_DB}`);
 }
 
-const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-
 /**
  * Runs the gate on each entry and inserts the woken ones; one result per entry:
  * {woken: true, eventId, reason} | {woken: true, duplicate: true, reason} | {woken: false, step, ruleId, reason}.
@@ -38,52 +35,21 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 export async function injectMessages(db, entries, { now = new Date() } = {}) {
   assertTestDb(db.databaseName);
   if (!Array.isArray(entries) || entries.length > MAX_MESSAGES) throw new TypeError(`inject-event: the file must hold an array of at most ${MAX_MESSAGES} messages`);
-  const nowIso = now.toISOString();
-  const { ruleset, directory } = await loadPolicy(db);
+  const policy = await loadPolicy(db);
   const events = db.collection('events');
   const out = [];
   for (const [i, entry] of entries.entries()) {
-    if (!isObject(entry) || !isObject(entry.msg)) {
-      out.push({ woken: false, step: 'input', ruleId: null, reason: 'not-a-message' });
+    const r = admit(entry, policy, { now, source: 'injector', index: i });
+    if (!r.woken) {
+      out.push(r);
       continue;
     }
-    const raw = waRawFromMessage(entry.msg);
-    if (!raw) {
-      out.push({ woken: false, step: 'input', ruleId: null, reason: 'no-id-chat-or-sender' });
-      continue;
-    }
-    // the gate sees exactly what the event will hold
-    const wake = wakeRequest({ msg: messageFromWaRaw(raw), sentKeys: entry.sentKeys ?? [], isFollowUp: entry.isFollowUp ?? false }, directory, nowIso);
-    const w = decide(wake, ruleset);
-    if (w.verdict !== 'allow') {
-      out.push({ woken: false, step: 'wake', ruleId: w.ruleId, reason: w.reason });
-      continue;
-    }
-    const chatRef = wake.target.id ?? raw.chat;
-    const deliver = deliverRequest({ chat: chatRef, sender: raw.sender, wakeReason: w.reason, paused: entry.paused ?? false, rateLimited: entry.rateLimited ?? null }, directory, nowIso);
-    const d = decide(deliver, ruleset);
-    if (d.verdict !== 'allow') {
-      out.push({ woken: false, step: 'deliver', ruleId: d.ruleId, reason: d.reason });
-      continue;
-    }
-    const own = typeof raw.timestamp === 'number' ? new Date(raw.timestamp * 1000) : null;
-    const at = own && !Number.isNaN(own.getTime()) ? own : new Date(now.getTime() + i);
-    const doc = {
-      _id: newEventId(at, timeZoneOf(directory)),
-      kind: 'wa-message',
-      source: 'injector',
-      at,
-      expiresAt: expiresAtFor(at, directory),
-      dedupeKey: waDedupeKey(chatRef, raw),
-      raw,
-      status: 'new',
-    };
     try {
-      await events.insertOne(doc);
-      out.push({ woken: true, eventId: doc._id, reason: w.reason });
+      await events.insertOne(r.doc);
+      out.push({ woken: true, eventId: r.doc._id, reason: r.reason });
     } catch (err) {
       if (err?.code !== 11000) throw err;
-      out.push({ woken: true, duplicate: true, reason: w.reason });
+      out.push({ woken: true, duplicate: true, reason: r.reason });
     }
   }
   return out;

@@ -58,8 +58,10 @@ export function waRawFromMessage(msg: unknown): WaRaw | null {
       quoted = { id: qid, body: textual(qtype) && typeof qm.body === 'string' ? qm.body.slice(0, MAX_TEXT) : '', author: idOf(qm.author) ?? idOf(qm.from) };
     }
   }
-  const mentions = Array.isArray(m.mentionedJidList) ? m.mentionedJidList.filter((x): x is string => idOf(x) !== null).slice(0, MAX_MENTIONS) : [];
-  const ts = typeof m.timestamp === 'number' && Number.isFinite(m.timestamp) ? m.timestamp : null;
+  const mentionList = Array.isArray(m.mentionedJidList) ? m.mentionedJidList : m.mentionedIds;
+  const mentions = Array.isArray(mentionList) ? mentionList.filter((x): x is string => idOf(x) !== null).slice(0, MAX_MENTIONS) : [];
+  // whole seconds: a millisecond value (as OpenWA sends) is divided down; zero, negative or not finite is null
+  const ts = typeof m.timestamp === 'number' && Number.isFinite(m.timestamp) && m.timestamp > 0 ? Math.floor(m.timestamp > 1e11 ? m.timestamp / 1000 : m.timestamp) : null;
   return { id, chat, sender, fromMe, type, body, timestamp: ts, quoted, mentions, isForwarded: !!m.isForwarded };
 }
 
