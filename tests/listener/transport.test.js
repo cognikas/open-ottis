@@ -259,3 +259,14 @@ test('the source is single-use', async () => {
   src.stop();
   await p;
 });
+
+test('trailing slashes on the url are trimmed', async () => {
+  const { io, sockets } = fakeIo();
+  const ac = new AbortController();
+  const src = createFrameSource({ url: 'http://x///', sessionId: 's', apiKey: () => KEY, io, signal: ac.signal, sleep: async () => {} });
+  const done = (async () => { for await (const f of src) void f; })();
+  await until(() => sockets.length === 1);
+  assert.equal(sockets[0].url, 'http://x/events');
+  ac.abort();
+  await done;
+});
