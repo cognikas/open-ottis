@@ -35,7 +35,10 @@ export function createFrameSource({
   ackTimeoutMs = DEFAULTS.ackTimeoutMs, dropLogMs = DEFAULTS.dropLogMs,
   sleep = realSleep, now = () => new Date(), onGap,
 }) {
-  const base = String(url).replace(/\/+$/, '');
+  const given = String(url);
+  let cut = given.length;
+  while (cut > 0 && given[cut - 1] === '/') cut -= 1;
+  const base = given.slice(0, cut);
   const stopper = new AbortController();
   const stats = { received: 0, dropped: 0, oversized: 0, connects: 0, reconnects: 0, gaps: 0 };
   const buffer = [];
