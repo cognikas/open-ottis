@@ -70,7 +70,7 @@ describe('views', () => {
       }
     }
     assert.equal(Object.values(r).flat().filter((x) => x.locked).length, LOCKED_TOTAL);
-    assert.equal(LOCKED_TOTAL, 6);
+    assert.equal(LOCKED_TOTAL, 7);
   });
 
   test('grants: permanent, active, expired, revoked, pending', () => {

@@ -11,6 +11,13 @@ const MAX_AHEAD_MS = 2 * 60 * 1000;
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
+/** An event's time: its message's timestamp, unless missing or too far ahead; then now plus `index` ms. */
+export function eventAt(raw, now, index = 0) {
+  const own = typeof raw.timestamp === 'number' ? new Date(raw.timestamp * 1000) : null;
+  const usable = own && !Number.isNaN(own.getTime()) && own.getTime() <= now.getTime() + MAX_AHEAD_MS;
+  return usable ? own : new Date(now.getTime() + index);
+}
+
 /**
  * @param entry {{msg, sentKeys?, isFollowUp?, paused?, rateLimited?}}
  * @param policy {{ruleset, directory}}
@@ -31,9 +38,7 @@ export function admit(entry, { ruleset, directory }, { now, source, index = 0 })
   const deliver = deliverRequest({ chat: chatRef, sender: raw.sender, wakeReason: w.reason, paused: entry.paused ?? false, rateLimited: entry.rateLimited ?? null }, directory, nowIso);
   const d = decide(deliver, ruleset);
   if (d.verdict !== 'allow') return { woken: false, step: 'deliver', ruleId: d.ruleId, reason: d.reason };
-  const own = typeof raw.timestamp === 'number' ? new Date(raw.timestamp * 1000) : null;
-  const usable = own && !Number.isNaN(own.getTime()) && own.getTime() <= now.getTime() + MAX_AHEAD_MS;
-  const at = usable ? own : new Date(now.getTime() + index);
+  const at = eventAt(raw, now, index);
   // only code constants and `raw`: nothing in a message sets a field here
   const doc = {
     _id: newEventId(at, timeZoneOf(directory)),

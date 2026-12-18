@@ -80,7 +80,7 @@
     "reason": "from-me",
     "obligations": [],
     "enabled": true,
-    "locked": false,
+    "locked": true,
     "source": {"from": "gate.js msg.fromMe"},
     "createdAt": "2026-12-05T00:00:00.000Z",
     "updatedAt": "2026-12-05T00:00:00.000Z"

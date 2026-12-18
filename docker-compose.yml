@@ -77,6 +77,8 @@ services:
       - mongo_loop_password
       # The test injector (ottis_inject, ottis_test only): optional.
       - mongo_inject_password
+      # The listener (ottis_listen, insert-only on events; ottis_test only until P4c): optional.
+      - mongo_listen_password
     networks:
       - db
     volumes:
@@ -506,6 +508,9 @@ secrets:
   # The test injector (ottis_inject): inserts fake events into ottis_test only.
   mongo_inject_password:
     environment: OTTIS_MONGO_INJECT_PASSWORD
+  # The listener (ottis_listen): inserts the events it admits, reads the policy and Ottis's sends.
+  mongo_listen_password:
+    environment: OTTIS_MONGO_LISTEN_PASSWORD
   # The panel's Better Auth secret (64 random bytes, base64).
   panel_auth_secret:
     environment: OTTIS_PANEL_AUTH_SECRET
