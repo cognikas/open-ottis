@@ -90,7 +90,7 @@ describe('seed: writeBlockers, the decision on --write', () => {
     'planned-state-invalid': { planned: { ok: false } },
     'database-not-compared': { database: { ok: false, detail: 'x' }, comparison: null },
     'merged-state-invalid': { merged: { ok: false } },
-    'locked-rules-missing': { locked: { expected: 6, present: 5 } },
+    'locked-rules-missing': { locked: { expected: 7, present: 6 } },
     'spot-checks-failed': { spot: { ok: 1, total: 2 } },
     'plan-file-not-written': { planFile: { written: false, ignored: true } },
     'widening-change': { comparison: { chats: { new: [], changed: [{ doc: { _id: 'chat:x' }, widening: ['monitoring.mode'] }], kept: [], unchanged: [], stale: [], owned: [] } } },

@@ -225,8 +225,14 @@ describe('gate: Carlos chats (mode carlos)', () => {
     assertDecision(wake({ ...owner, type: 'image', body: 'fake caption' }), 'allow', 'carlos', 'carlos');
   });
 
-  test('our own message in a Carlos chat does not wake Ottis', () => {
-    assertDecision(wake({ ...owner, fromMe: true, body: 'fake text' }), 'deny', 'not-monitored', 'not-allowlisted');
+  test('our own message in a Carlos chat does not wake Ottis (from-me is locked, so it decides first)', () => {
+    assertDecision(wake({ ...owner, fromMe: true, body: 'fake text' }), 'deny', 'from-me', 'from-me');
+  });
+
+  // docs/phase-3.md §5: on the new instance fromMe is Ottis's own account
+  test('rule:wake.from-me is a locked default, enabled', () => {
+    const rule = defaultRules().find((r) => r._id === 'rule:wake.from-me');
+    assert.deepEqual([rule.locked, rule.enabled, rule.effect], [true, true, 'deny']);
   });
 
   test('locked rules win: an excluded sender in a Carlos chat is dropped', () => {

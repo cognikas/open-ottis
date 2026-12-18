@@ -105,7 +105,7 @@ describe('seed: the plan file', () => {
       validation: validatePlan(p.docs),
       checks,
       merged: checks,
-      locked: { expected: 6, present: 6 },
+      locked: { expected: 7, present: 7 },
       spot: spotChecks(p.docs, defaults(), NOW),
       defaults: defaults(),
       blockers: [],

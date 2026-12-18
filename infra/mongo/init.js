@@ -53,12 +53,13 @@ function optionalSecret(name, envName) {
   return { envName, pwd };
 }
 
-// Optional: the policy writer, the tools service and loop, the test injector (docs/phase-2b.md §14).
+// Optional: the policy writer, the tools service and loop, the test injector (docs/phase-2b.md §14), the listener (docs/phase-3.md §5).
 const OPTIONAL = [
   optionalSecret('mongo_policy_password', 'OTTIS_MONGO_POLICY_PASSWORD'),
   optionalSecret('mongo_tools_password', 'OTTIS_MONGO_TOOLS_PASSWORD'),
   optionalSecret('mongo_loop_password', 'OTTIS_MONGO_LOOP_PASSWORD'),
   optionalSecret('mongo_inject_password', 'OTTIS_MONGO_INJECT_PASSWORD'),
+  optionalSecret('mongo_listen_password', 'OTTIS_MONGO_LISTEN_PASSWORD'),
 ];
 const ALL_PASSWORDS = [...REQUIRED, ...OPTIONAL.filter((o) => o.pwd !== undefined).map((o) => [o.envName, o.pwd])];
 for (const o of OPTIONAL) {
@@ -69,7 +70,7 @@ for (const o of OPTIONAL) {
     delete o.pwd;
   }
 }
-const [policyUser, toolsUser, loopUser, injectUser] = OPTIONAL;
+const [policyUser, toolsUser, loopUser, injectUser, listenUser] = OPTIONAL;
 
 // Retry helper: up to ~60 s.
 function retry(label, fn) {
@@ -227,7 +228,8 @@ const TOOLS_AUDIT = toolsList.tools?.audit;
 const TOOLS_STATE = toolsList.tools?.state;
 const TOOLS_TALK = toolsList.tools?.talk;
 const TOOLS_APPROVALS = toolsList.tools?.approvals;
-for (const [key, name] of [['shared.events', EVENTS], ['shared.boxState', BOX_STATE], ['tools.audit', TOOLS_AUDIT], ['tools.state', TOOLS_STATE], ['tools.talk', TOOLS_TALK], ['tools.approvals', TOOLS_APPROVALS], ['panel.presence', panelList.panel.presence]]) {
+const TOOLS_ACTIONS = toolsList.tools?.actions;
+for (const [key, name] of [['shared.events', EVENTS], ['shared.boxState', BOX_STATE], ['tools.audit', TOOLS_AUDIT], ['tools.state', TOOLS_STATE], ['tools.talk', TOOLS_TALK], ['tools.approvals', TOOLS_APPROVALS], ['tools.actions', TOOLS_ACTIONS], ['panel.presence', panelList.panel.presence]]) {
   if (typeof name !== 'string') {
     print(`collection lists: ${key} is missing`);
     quit(1);
@@ -303,6 +305,23 @@ ensureRole('ottisInject', [
   ...DATA_COLLECTIONS.map((collection) => ({ resource: { db: 'ottis_test', collection }, actions: ['find'] })),
 ]);
 ensureOptionalUser('ottis_inject', injectUser, 'ottisInject', 'nothing can inject test events');
+
+// ottisListen: the listener (harness/listener/main.js, docs/phase-3.md §5). Nothing else: no update,
+// remove, index or change stream, and nothing on the Stop switch (while stopped, events queue).
+// On ottis_test ONLY: an inserted event's sender is taken as written, so the grant on ottis comes with P4c,
+// which confirms Carlos's messages with OpenWA before they get his trust.
+ensureRole(
+  'ottisListen',
+  ['ottis_test'].flatMap((db) => [
+    // its one write: a message the gate admits becomes an event
+    { resource: { db, collection: EVENTS }, actions: ['insert'] },
+    // loadPolicy reads the 8 policy collections whole
+    ...DATA_COLLECTIONS.map((collection) => ({ resource: { db, collection }, actions: ['find'] })),
+    // Ottis's sends: sent keys (own echoes, quotes of Ottis) and the follow-up window
+    { resource: { db, collection: TOOLS_ACTIONS }, actions: ['find'] },
+  ]),
+);
+ensureOptionalUser('ottis_listen', listenUser, 'ottisListen', 'the listener cannot work');
 
 // mongot's sync user: searchCoordinator.
 ensureUser('mongot', mongotPwd, [{ role: 'searchCoordinator', db: 'admin' }]);
