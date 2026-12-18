@@ -4,6 +4,8 @@
 import { MongoError, MongoNetworkError, MongoNotConnectedError, MongoServerSelectionError, MongoTopologyClosedError } from 'mongodb';
 import type { ChangeStream, Db } from 'mongodb';
 import type { AuditWriter } from '../audit.ts';
+import { shadowStamp } from '../handlers/shadow.ts';
+import type { OpenWaMode } from '../openwa/types.ts';
 import type { PolicyHolder } from '../policy.ts';
 import { eventActor, isCarlosTrust, storedActor } from './actor.ts';
 import { asTalkLine, carlosUserId } from './carlos.ts';
@@ -40,6 +42,8 @@ export interface IntakeDeps {
   sealKey: SealKey;
   now?: () => Date;
   matchQuestion?: MatchQuestion;
+  /** OTTIS_OPENWA_MODE: in shadow the events intake inserts (talk lines) are stamped (handlers/shadow.ts). */
+  mode: OpenWaMode;
   pollMs?: number;
   talkPollMs?: number;
 }
@@ -276,6 +280,7 @@ export function createIntake(deps: IntakeDeps) {
           dedupeKey: `talk:${line.id}`,
           raw: { talkId: line.id, userId: line.userId, text: line.text },
           status: 'new',
+          ...shadowStamp(deps.mode),
         }, at);
       } catch (err) {
         // The validator refused it: this line can never become an event, so it must not block the next ones.

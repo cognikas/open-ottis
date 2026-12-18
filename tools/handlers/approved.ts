@@ -1,8 +1,10 @@
 // Pickup of panel approvals (docs/phase-2b.md §7): runs each approved approval through redecide()
 // as the owner's session, once, in the order documented above redecide (send.ts).
 // Trusts only an approval's _id, status, approvedBy and approvedAt; the action is found by its own
-// approvalId and its event read sealed; with Ottis stopped nothing is used (docs/phase-2b.md §7).
+// approvalId and its event read sealed; with Ottis stopped nothing is used (docs/phase-2b.md §7). Outside shadow mode, one
+// made in shadow is never run (the ask sweep expires it).
 import type { Db } from 'mongodb';
+import { auditOutcome } from '../audit.ts';
 import type { AuditWriter } from '../audit.ts';
 import { carlosUserId, idForms } from '../events/carlos.ts';
 import { ACTIONS, MAX_FUTURE_MS } from '../events/model.ts';
@@ -12,6 +14,7 @@ import { ottisRunning } from '../state.ts';
 import { APPROVALS } from './questions.ts';
 import { APPROVAL_FRESH_MS, NOT_APPROVED_MESSAGE, NOT_WAITING_MESSAGE, redecide, STOPPED_MESSAGE } from './send.ts';
 import type { SendDeps } from './send.ts';
+import { notShadowWork } from './shadow.ts';
 
 /** At most this many approvals are run per pass. */
 const BATCH = 10;
@@ -63,7 +66,12 @@ export async function runApproved(deps: ApprovedDeps, db: Db, policy: LoadedPoli
   const actions = db.collection<Record<string, unknown>>(ACTIONS);
   const ready = await approvals
     .find(
-      { status: 'approved', approvedBy: { $in: idForms(carlos) }, approvedAt: { $gte: new Date(now.getTime() - APPROVAL_FRESH_MS), $lte: new Date(now.getTime() + MAX_FUTURE_MS) } } as never,
+      {
+        status: 'approved',
+        approvedBy: { $in: idForms(carlos) },
+        approvedAt: { $gte: new Date(now.getTime() - APPROVAL_FRESH_MS), $lte: new Date(now.getTime() + MAX_FUTURE_MS) },
+        ...notShadowWork(deps.send.mode),
+      } as never,
       { projection: { _id: 1 } },
     )
     .sort({ approvedAt: 1 })
@@ -100,7 +108,7 @@ export async function runApproved(deps: ApprovedDeps, db: Db, policy: LoadedPoli
           actor: res.audit?.actor ?? null,
           verdict: res.audit?.verdict ?? null,
           ruleId: res.audit?.ruleId ?? null,
-          outcome: r.is_error ? 'error' : 'ok',
+          outcome: auditOutcome(r, res.audit),
           error: r.is_error ? r.content.error : null,
           targetChatId: res.audit?.targetChatId ?? null,
           messageIds: res.audit?.messageIds ?? [],

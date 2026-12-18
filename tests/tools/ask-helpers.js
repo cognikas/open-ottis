@@ -25,7 +25,7 @@ export function askEnv({ matchDocs, loadEvent, ...opts } = {}) {
     s.alerts.push({ type, ids });
     return true;
   };
-  const deps = { db: () => s.db, openwa: s.openwa, raise, now: () => s.clock.now };
+  const deps = { db: () => s.db, openwa: s.openwa, raise, now: () => s.clock.now, mode: opts.mode ?? 'fake' };
   hook = askHook(deps);
   const tools = askHandlers(deps);
   const audits = [];
@@ -55,13 +55,13 @@ export function askEnv({ matchDocs, loadEvent, ...opts } = {}) {
         return ev ? { id, doc: ev.doc, actor: ev.actor, claim: null } : null;
       }),
   });
-  const sweep = createAskSweep({ db: () => s.db, audit, now: () => s.clock.now });
+  const sweep = createAskSweep({ db: () => s.db, audit, now: () => s.clock.now, mode: opts.mode ?? 'fake' });
 
   let t = 0;
   /** ask_carlos as tools/call.ts calls it: a claim first, then the handler. */
   async function ask(input, ev, { toolUseId = `toolu_ask${++t}` } = {}) {
     const claim = { eventId: ev.id, toolUseId };
-    s.mem.docs('ottistools_actions').push({ _id: new ObjectId(), eventId: ev.id, toolUseId, tool: 'ask_carlos', status: 'claimed', at: s.clock.now, claim: { by: 'fake-token-1', state: 'running' } });
+    s.mem.docs('ottistools_actions').push({ _id: new ObjectId(), eventId: ev.id, toolUseId, tool: 'ask_carlos', status: 'claimed', at: s.clock.now, claim: { by: 'fake-token-1', state: 'running' }, ...(opts.mode === 'shadow' ? { shadow: true } : {}) });
     const ctx = {
       tool: 'ask_carlos',
       input,

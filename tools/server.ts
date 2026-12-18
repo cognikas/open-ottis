@@ -45,7 +45,7 @@ try {
   cfg = loadToolsConfig(sources);
   password = mongoPassword(sources);
   auditKey(sources); // fail closed: no audit key, no start
-  if (cfg.openwa.mode === 'live') openWaApiKey(sources); // the same for OpenWA's key, live only
+  if (cfg.openwa.mode !== 'fake') openWaApiKey(sources); // the same for OpenWA's key, shadow and live
 } catch (err) {
   console.error(`ottis-tools: refusing to start: ${err instanceof ConfigError ? err.message : 'configuration could not be read'}`);
   process.exit(1);
@@ -70,10 +70,12 @@ const policy = createPolicyHolder({ db, raise });
 const gate = createTokenGate({ db, audit, raise });
 // The OpenWA adapter for the mode; its health() answers /healthz.
 const openwa = createOpenWa(cfg.openwa, { apiKey: () => openWaApiKey(sources) });
+// Passed with it: in shadow new work is stamped, and in another mode work stamped in shadow never goes out.
+const mode = cfg.openwa.mode;
 // Questions to the owner and panel approvals, the owner's answers at intake, their 24 h expiry.
-const asks = createAsks({ db, openwa, raise, audit, policy, hashKey: () => auditKey(sources) });
+const asks = createAsks({ db, openwa, mode, raise, audit, policy, hashKey: () => auditKey(sources) });
 // The event step of /call, the loop's event endpoints, and intake (started after the first policy load).
-const events = createEvents({ db, policy, raise, audit, hashKey: () => auditKey(sources), matchQuestion: asks.matchQuestion });
+const events = createEvents({ db, policy, raise, audit, hashKey: () => auditKey(sources), matchQuestion: asks.matchQuestion, mode });
 // The model tools' handlers: each call gets the policy its policy step read.
 // The box client for brief and catch_up; without addresses there is none and they show full text.
 let box: ReturnType<typeof createBoxClient> | undefined;
@@ -87,11 +89,11 @@ try {
 } catch (err) {
   console.error(`ottis-tools: no model box for summaries (${err instanceof BoxConfigError ? err.message : 'setup failed'}); they will show full text`);
 }
-const handlers = createHandlers({ db, openwa, raise, onAsk: asks.onAsk, ...(box ? { box } : {}) });
-// The one check of each send whose outcome was unknown, every 10 s; it never sends again.
-const sweep = createSendSweep({ db, openwa, raise, directory: () => policy.state().snapshot?.directory ?? null });
+const handlers = createHandlers({ db, openwa, mode, raise, onAsk: asks.onAsk, ...(box ? { box } : {}) });
+// The one check of each send whose outcome was unknown, every 10 s; it never sends again (in shadow it reads nothing).
+const sweep = createSendSweep({ db, openwa, mode, raise, directory: () => policy.state().snapshot?.directory ?? null });
 // Reminders, the morning brief, held sends and their expiry.
-const sendDeps = { db, openwa, raise, onAsk: asks.onAsk };
+const sendDeps = { db, openwa, mode, raise, onAsk: asks.onAsk };
 const scheduler = createScheduler({
   db,
   policy,
@@ -101,11 +103,11 @@ const scheduler = createScheduler({
   send: sendDeps,
   notifyExpired: async (a) => {
     const d = await noticeCarlos(sendDeps, { action: a.action, template: 'A held message to {chat} expired; it was not sent.', vars: { chat: a.chatName }, policy: a.policy, now: a.now });
-    if (d.status !== 'sent' && d.status !== 'posted') throw new Error(d.status);
+    if (d.status !== 'sent' && d.status !== 'drafted' && d.status !== 'posted') throw new Error(d.status);
   },
 });
 // The session API; its routes join the loop's event routes.
-const sessions = createSessionApi({ db, openwa, policy, audit, raise, hashKey: () => auditKey(sources), onAsk: asks.onAsk, recheck: (a, need) => gate.check(a, need, { count: false }) });
+const sessions = createSessionApi({ db, openwa, mode, policy, audit, raise, hashKey: () => auditKey(sources), onAsk: asks.onAsk, recheck: (a, need) => gate.check(a, need, { count: false }) });
 const app = createToolsApp({ hosts: cfg.hosts, db, policy, gate, audit, raise, hashKey: () => auditKey(sources), openwa, events: events.hooks, routes: [...events.routes, ...sessions.routes], handlers });
 
 const server = createServer({ maxHeaderSize: 16 * 1024, requestTimeout: 30_000, headersTimeout: 15_000 }, app.handle);

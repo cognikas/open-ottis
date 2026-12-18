@@ -70,10 +70,10 @@ function richer(base) {
  * The session API in process. `scopes`: the main session token's scopes. Returns the harness: the
  * send env (`s`), the store's directory, the audit entries, and request helpers per token.
  */
-export async function sessionEnv({ docs = sessionPolicyDocs(), running = true, pollMs = 20, recheckMs = 5000, wrapOpenwa } = {}) {
+export async function sessionEnv({ docs = sessionPolicyDocs(), running = true, pollMs = 20, recheckMs = 5000, wrapOpenwa, mode = 'fake' } = {}) {
   const mediaDir = await mkdtemp(join(tmpdir(), 'ottis-session-'));
   let hook = null;
-  const s = sendEnv({ docs, running, mediaDir, onAsk: (req) => hook(req), ...(wrapOpenwa ? { wrapOpenwa } : {}) });
+  const s = sendEnv({ docs, running, mediaDir, onAsk: (req) => hook(req), ...(wrapOpenwa ? { wrapOpenwa } : {}), mode });
   const db = richer(s.mem);
   const getDb = () => db;
   const now = () => s.clock.now;
@@ -81,7 +81,7 @@ export async function sessionEnv({ docs = sessionPolicyDocs(), running = true, p
     s.alerts.push({ type, ids });
     return true;
   };
-  hook = askHook({ db: getDb, openwa: s.openwa, raise, now });
+  hook = askHook({ db: getDb, openwa: s.openwa, raise, now, mode });
 
   // What the token step reads: the owner, the sessions and settings, and the tokens.
   const owner = { _id: new ObjectId(), role: 'superadmin', twoFactorEnabled: true, banned: false, email: 'fake-owner@example.test' };
@@ -112,13 +112,13 @@ export async function sessionEnv({ docs = sessionPolicyDocs(), running = true, p
   const state = { ok: true, snapshot: { ruleset: s.ruleset, directory: s.dir }, version: 1, loadedAt: NOW };
   const policy = { start: async () => undefined, poll: async () => undefined, state: () => state };
   const gate = createTokenGate({ db: getDb, audit, raise, now: () => s.clock.now.getTime() });
-  const api = createSessionApi({ db: getDb, openwa: s.openwa, policy, audit, raise, hashKey: () => HASH_KEY, onAsk: (req) => hook(req), recheck: (a, need) => gate.check(a, need, { count: false }), mediaDir, now, pollMs, recheckMs });
+  const api = createSessionApi({ db: getDb, openwa: s.openwa, mode, policy, audit, raise, hashKey: () => HASH_KEY, onAsk: (req) => hook(req), recheck: (a, need) => gate.check(a, need, { count: false }), mediaDir, now, pollMs, recheckMs });
   const app = createToolsApp({ hosts: HOSTS, db: getDb, policy, gate, audit, raise, hashKey: () => HASH_KEY, openwa: s.openwa, routes: api.routes, now });
   const server = createServer(app.handle);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
   // The matcher on the owner's answers, with the real loader: it reads a request's event back by its intake seal.
-  const matcher = questionMatcher({ send: { db: getDb, openwa: s.openwa, raise, onAsk: (req) => hook(req), mediaDir, now }, audit, policy: { state: () => state }, sealKey: sealKeyFrom(() => HASH_KEY) });
+  const matcher = questionMatcher({ send: { db: getDb, openwa: s.openwa, mode, raise, onAsk: (req) => hook(req), mediaDir, now }, audit, policy: { state: () => state }, sealKey: sealKeyFrom(() => HASH_KEY) });
   let answers = 0;
   /** The owner writes in their own chat (quoting a key, or starting with a ref), and intake asks the matcher. */
   function answer(text, { quote = null, from = WA.carlos } = {}) {

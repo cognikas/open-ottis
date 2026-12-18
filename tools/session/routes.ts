@@ -22,10 +22,11 @@ import type { SendChat, SendDirectory, SendSession } from '../handlers/facts.ts'
 import { markInboxRead, primaryWaId } from '../handlers/facts.ts';
 import { isCarlosChat } from '../handlers/guard.ts';
 import { isExcludedChat } from '../handlers/ids.ts';
+import { shadowStamp } from '../handlers/shadow.ts';
 import { ASK_LIMIT_MESSAGE, postForSession } from '../handlers/send.ts';
 import type { AskHook, SendDeps } from '../handlers/send.ts';
 import { MAX_FILE_BODY, readCapped, sendBytes, sendJson } from '../http.ts';
-import type { OpenWa } from '../openwa/types.ts';
+import type { OpenWa, OpenWaMode } from '../openwa/types.ts';
 import { MAX_FILE_NAME } from '../openwa/types.ts';
 import type { LoadedPolicy, PolicyHolder } from '../policy.ts';
 import type { GateResult, TokenNeed, ToolsCaller } from '../tokens.ts';
@@ -54,6 +55,8 @@ import { nameFits, sniffUpload } from './sniff.ts';
 export interface SessionApiDeps {
   db: () => Db;
   openwa: OpenWa;
+  /** OTTIS_OPENWA_MODE (SendDeps.mode). */
+  mode: OpenWaMode;
   policy: PolicyHolder;
   audit: AuditWriter;
   raise: RaiseAlert;
@@ -119,10 +122,11 @@ const NOT_ALLOWED_REASON = /^Not allowed: ([a-z0-9]+(-[a-z0-9]+)*)\.$/;
 /** The engine's per-recipient window (limits.ts, 10 minutes): an engine rate limit is over by then. */
 const ENGINE_RETRY_S = 600;
 const UNKNOWN_MESSAGE = 'It may have gone out; it is never sent again. Nothing more to do.';
+const DRAFT_MESSAGE = 'Shadow mode: kept as a draft, nothing was sent.';
 /** A file name a session may not use, beside the shared hidden-character rule: any control (tab and line feed too), the Braille blank, a slash. */
 const NOT_IN_FILE_NAME = /[\p{Cc}\u2800/\\]/u;
 /** What GET posts/:request_id answers for each status of the post's action. */
-const POST_STATUS: Readonly<Record<string, 'waiting' | 'sent' | 'refused' | 'expired' | 'rejected' | 'unknown'>> = Object.freeze({
+const POST_STATUS: Readonly<Record<string, 'waiting' | 'sent' | 'drafted' | 'refused' | 'expired' | 'rejected' | 'unknown'>> = Object.freeze({
   claimed: 'waiting',
   checking: 'waiting',
   asking: 'waiting',
@@ -131,6 +135,8 @@ const POST_STATUS: Readonly<Record<string, 'waiting' | 'sent' | 'refused' | 'exp
   'awaiting-approval': 'waiting',
   sending: 'waiting',
   sent: 'sent',
+  // Shadow mode: kept as a draft (DRAFT_MESSAGE).
+  drafted: 'drafted',
   unknown: 'unknown',
   refused: 'refused',
   failed: 'refused',
@@ -166,7 +172,7 @@ const WAIT = /^(0|[1-9][0-9]?)$/;
 
 type AuditedRequest = 'ask-carlos' | 'post' | 'post-file' | 'media' | 'post-status';
 /** What a session.call entry records of a request. */
-type Fields = { status: number; error?: string | null; eventId?: string | null; questionId?: string | null; mediaId?: string | null; targetChatId?: string | null } & Partial<
+type Fields = { status: number; error?: string | null; eventId?: string | null; questionId?: string | null; mediaId?: string | null; targetChatId?: string | null; outcome?: 'drafted' } & Partial<
   Pick<HandlerAudit, 'verdict' | 'ruleId' | 'messageIds'>
 >;
 /** A refusal to answer and keep: the status, the error code, the session's message, and headers. */
@@ -185,6 +191,7 @@ function decided(a: HandlerAudit | undefined): Partial<Fields> {
     ruleId: typeof a.ruleId === 'string' && IS_RULE_ID.test(a.ruleId) ? a.ruleId : null,
     messageIds: (a.messageIds ?? []).filter((k) => IS_MSG.test(k)).slice(0, 4),
     ...(typeof a.targetChatId === 'string' && IS_DIRECTORY_CHAT.test(a.targetChatId) ? { targetChatId: a.targetChatId } : {}),
+    ...(a.drafted ? { outcome: 'drafted' as const } : {}),
   };
 }
 
@@ -232,7 +239,7 @@ export function createUploadSlots(max = UPLOADS_AT_ONCE) {
 async function waitingUploads(db: Db, sessionId: string): Promise<{ bytes: number; oldest: Date | null }> {
   const rows = await db
     .collection<MediaDoc>(MEDIA)
-    .find({ kind: 'upload', sessionId, gone: { $exists: false } } as never, { projection: { size: 1, at: 1 } })
+    .find({ kind: 'upload', sessionId, gone: { $exists: false }, draft: { $exists: false } } as never, { projection: { size: 1, at: 1 } })
     .toArray();
   let bytes = 0;
   let oldest: Date | null = null;
@@ -247,7 +254,7 @@ export function createSessionApi(deps: SessionApiDeps) {
   const now = deps.now ?? (() => new Date());
   const mediaDir = deps.mediaDir ?? MEDIA_DIR;
   const store = (db: Db) => ({ db, dir: mediaDir });
-  const send: SendDeps = { db: deps.db, openwa: deps.openwa, raise: deps.raise, onAsk: deps.onAsk, mediaDir, ...(deps.now ? { now: deps.now } : {}) };
+  const send: SendDeps = { db: deps.db, openwa: deps.openwa, mode: deps.mode, raise: deps.raise, onAsk: deps.onAsk, mediaDir, ...(deps.now ? { now: deps.now } : {}) };
   const sealKey = sealKeyFrom(deps.hashKey);
   const locked = sessionLock();
   const reads = createReads();
@@ -364,8 +371,8 @@ export function createSessionApi(deps: SessionApiDeps) {
       }
       if (out.ok) {
         await settleRequest(db, eventId, { kind: 'asked' });
-        sendJson(ctx.res, 200, { status: 'asked', question_id: out.questionId, ref: out.ref, request_id: eventId });
-        return { status: 200, eventId, questionId: out.questionId };
+        sendJson(ctx.res, 200, { status: 'asked', question_id: out.questionId, ref: out.ref, request_id: eventId, ...(out.drafted ? { message: DRAFT_MESSAGE } : {}) });
+        return { status: 200, eventId, questionId: out.questionId, ...(out.drafted ? { outcome: 'drafted' as const } : {}) };
       }
       await settleRequest(db, eventId, { kind: 'failed', code: out.code });
       if (out.code === 'not-english') {
@@ -392,8 +399,8 @@ export function createSessionApi(deps: SessionApiDeps) {
 
   // --- post and post-file ------------------------------------------------------------------------
 
-  /** Answers a post from the engine's result, in the session's words: what the audit keeps, and whether the post still waits. */
-  async function answerPost(ctx: RouteContext, sessionId: string, eventId: string, result: ToolResult): Promise<Fields & { waiting: boolean }> {
+  /** Answers a post from the engine's result, in the session's words: what the audit keeps, and whether the post still waits. `drafted`: the engine drafted it (shadow mode). */
+  async function answerPost(ctx: RouteContext, sessionId: string, eventId: string, result: ToolResult, drafted: boolean): Promise<Fields & { waiting: boolean }> {
     if (result.is_error) {
       const code = result.content.error;
       const status = TOOL_STATUS[code] ?? 503;
@@ -410,13 +417,14 @@ export function createSessionApi(deps: SessionApiDeps) {
       return { status, error, eventId, waiting: false };
     }
     const c = result.content;
-    const s = typeof c.status === 'string' ? c.status : 'unknown';
+    const s = drafted && c.status === 'sent' ? 'drafted' : typeof c.status === 'string' ? c.status : 'unknown';
     const questionId = typeof c.question_id === 'string' ? c.question_id : null;
     const body: Record<string, unknown> = { status: s, request_id: eventId };
     if (s === 'held') body.until = typeof c.until === 'string' ? c.until : null;
     if (questionId) body.question_id = questionId;
     if (s === 'unknown') body.message = UNKNOWN_MESSAGE;
-    const status = s === 'sent' ? 200 : 202;
+    if (s === 'drafted') body.message = DRAFT_MESSAGE;
+    const status = s === 'sent' || s === 'drafted' ? 200 : 202;
     sendJson(ctx.res, status, body);
     return { status, eventId, questionId, waiting: WAITING.has(s) };
   }
@@ -434,7 +442,7 @@ export function createSessionApi(deps: SessionApiDeps) {
       const event = await newRequest(ctx, b, request);
       if (!event) return null;
       // An ObjectId _id (the driver's), as every action the limits compare (limits.ts).
-      await db.collection(ACTIONS).insertOne({ eventId: event.id, toolUseId: POST_ROW, tool: 'send_message', status: 'claimed', at: ctx.now, sessionId: b.session._id });
+      await db.collection(ACTIONS).insertOne({ eventId: event.id, toolUseId: POST_ROW, tool: 'send_message', status: 'claimed', at: ctx.now, sessionId: b.session._id, ...shadowStamp(deps.mode) });
       return event;
     });
     if (made === 'limit') {
@@ -463,7 +471,7 @@ export function createSessionApi(deps: SessionApiDeps) {
     const r = out.result;
     const s = r.is_error ? null : r.content.status;
     await settleRequest(db, event.id, r.is_error ? { kind: 'failed', code: r.content.error } : s === 'held' ? { kind: 'held' } : s === 'asked_carlos' ? { kind: 'asked' } : { kind: 'acted' });
-    return { ...decided(out.audit), ...(await answerPost(ctx, b.session._id, event.id, r)) };
+    return { ...decided(out.audit), ...(await answerPost(ctx, b.session._id, event.id, r, out.audit?.drafted === true)) };
   }
 
   async function post(ctx: RouteContext): Promise<void> {
@@ -475,7 +483,7 @@ export function createSessionApi(deps: SessionApiDeps) {
     const target = postTarget(b.dir, body.chat_id);
     if ('error' in target) return refuseEarly(ctx, 'post', target, { targetChatId: body.chat_id }, body);
     const out = await postOne(ctx, b, 'post', async () => ({ chat_id: body.chat_id, text: body.text }));
-    await audit(ctx.caller, 'post', { targetChatId: body.chat_id, status: out.status, error: out.error ?? null, eventId: out.eventId ?? null, questionId: out.questionId ?? null, verdict: out.verdict ?? null, ruleId: out.ruleId ?? null, messageIds: out.messageIds ?? [] }, body);
+    await audit(ctx.caller, 'post', { targetChatId: body.chat_id, status: out.status, error: out.error ?? null, eventId: out.eventId ?? null, questionId: out.questionId ?? null, verdict: out.verdict ?? null, ruleId: out.ruleId ?? null, messageIds: out.messageIds ?? [], ...(out.outcome ? { outcome: out.outcome } : {}) }, body);
   }
 
   async function postFile(ctx: RouteContext): Promise<void> {
@@ -537,12 +545,12 @@ export function createSessionApi(deps: SessionApiDeps) {
           return null;
         }
       });
-      // A post that will not go (refused, sent, or may have) needs its file no more; one that waits keeps it (the sweep deletes it once it stops waiting).
-      if (mediaId !== null && !out.waiting) await forgetUpload(store(db), mediaId, now());
+      // A post that will not go (refused, sent, or may have) needs its file no more; one that waits keeps it (the sweep deletes it once it stops waiting); a draft's is kept, up to the drafts' cap (keepDraft).
+      if (mediaId !== null && !out.waiting && out.outcome !== 'drafted') await forgetUpload(store(db), mediaId, now());
       await audit(
         ctx.caller,
         'post-file',
-        { targetChatId: chatId, mediaId, status: out.status, error: out.error ?? null, eventId: out.eventId ?? null, questionId: out.questionId ?? null, verdict: out.verdict ?? null, ruleId: out.ruleId ?? null, messageIds: out.messageIds ?? [] },
+        { targetChatId: chatId, mediaId, status: out.status, error: out.error ?? null, eventId: out.eventId ?? null, questionId: out.questionId ?? null, verdict: out.verdict ?? null, ruleId: out.ruleId ?? null, messageIds: out.messageIds ?? [], ...(out.outcome ? { outcome: out.outcome } : {}) },
         input,
       );
     } finally {
@@ -560,7 +568,8 @@ export function createSessionApi(deps: SessionApiDeps) {
       return audit(ctx.caller, 'post-status', { status: 404, error: 'not-found', eventId }, { request_id: id }, false);
     }
     // A status poll that is answered is not audited (a session may poll often); only the 404s are.
-    sendJson(ctx.res, 200, { request_id: eventId, status: POST_STATUS[String(row.status)] ?? 'unknown' });
+    const status = POST_STATUS[String(row.status)] ?? 'unknown';
+    sendJson(ctx.res, 200, { request_id: eventId, status, ...(status === 'drafted' ? { message: DRAFT_MESSAGE } : {}) });
   }
 
   // --- inbox -------------------------------------------------------------------------------------

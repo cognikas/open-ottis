@@ -250,12 +250,12 @@ export async function dryWorld({ adb, toolsDb = adb, injectDb = adb }) {
   for (const c of policy.state().snapshot.directory.chats) for (const id of c.waIds) wa.addChat(id, c.name);
   const openwa = createFakeOpenWa(wa);
   const hashKey = () => HASH_KEY;
-  const asks = createAsks({ db: dbFn, openwa, raise, audit, policy, hashKey, now: nowD, mediaDir });
-  const evs = createEvents({ db: dbFn, policy, raise, audit, hashKey, now: nowD, matchQuestion: asks.matchQuestion });
+  const asks = createAsks({ db: dbFn, openwa, mode: 'fake', raise, audit, policy, hashKey, now: nowD, mediaDir });
+  const evs = createEvents({ db: dbFn, policy, raise, audit, hashKey, now: nowD, matchQuestion: asks.matchQuestion, mode: 'fake' });
   const gate = createTokenGate({ db: dbFn, audit, raise, now: () => clockMs });
-  const handlers = createHandlers({ db: dbFn, openwa, raise, onAsk: asks.onAsk, now: nowD });
-  const sessions = createSessionApi({ db: dbFn, openwa, policy, audit, raise, hashKey, onAsk: asks.onAsk, recheck: (a, need) => gate.check(a, need, { count: false }), mediaDir, now: nowD, pollMs: 20 });
-  const sendDeps = { db: dbFn, openwa, raise, onAsk: asks.onAsk, now: nowD };
+  const handlers = createHandlers({ db: dbFn, openwa, mode: 'fake', raise, onAsk: asks.onAsk, now: nowD });
+  const sessions = createSessionApi({ db: dbFn, openwa, mode: 'fake', policy, audit, raise, hashKey, onAsk: asks.onAsk, recheck: (a, need) => gate.check(a, need, { count: false }), mediaDir, now: nowD, pollMs: 20 });
+  const sendDeps = { db: dbFn, openwa, mode: 'fake', raise, onAsk: asks.onAsk, now: nowD };
   const scheduler = createScheduler({
     db: dbFn,
     policy,

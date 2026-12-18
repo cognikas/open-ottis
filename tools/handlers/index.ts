@@ -4,7 +4,7 @@
 import type { Db } from 'mongodb';
 import type { RaiseAlert } from '../alerts.ts';
 import type { ToolHandlers } from '../call.ts';
-import type { OpenWa } from '../openwa/types.ts';
+import type { OpenWa, OpenWaMode } from '../openwa/types.ts';
 import { askHandlers } from './ask.ts';
 import type { BoxCaller } from './condense.ts';
 import { pendingHandlers } from './pending.ts';
@@ -17,6 +17,8 @@ import { summaryHandlers } from './summary.ts';
 export interface HandlerDeps {
   db: () => Db;
   openwa: OpenWa;
+    /** OTTIS_OPENWA_MODE (SendDeps.mode). */
+  mode: OpenWaMode;
   raise: RaiseAlert;
     /** The hook for an `ask` verdict (ask.ts askHook); without it an ask does nothing. */
   onAsk?: AskHook;

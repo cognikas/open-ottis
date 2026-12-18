@@ -30,12 +30,15 @@ function uniqueDedupe(mem) {
   mem.db.databaseName = 'ottis_test';
 }
 
-/** The harness: `s.run(tool, input, ev)` for the pending and reminder tools; `s.scheduler` on the clock. */
-export function toolEnv({ morningBrief, docs = sendPolicyDocs(), ...rest } = {}) {
+/**
+ * The harness: `s.run(tool, input, ev)` for the pending and reminder tools; `s.scheduler` on the clock. `mode`: the
+ * OpenWA mode of both; `s.run(..., { as })` and `s.scheduler(as)` run in another mode over the same data.
+ */
+export function toolEnv({ morningBrief, docs = sendPolicyDocs(), mode = 'fake', ...rest } = {}) {
   if (morningBrief) docs.settings[0].morningBrief = morningBrief;
-  const s = sendEnv({ docs, ...rest });
+  const s = sendEnv({ docs, mode, ...rest });
   uniqueDedupe(s.mem);
-  const deps = { db: () => s.mem.db, openwa: s.openwa, raise: async () => true, now: () => s.clock.now };
+  const deps = { db: () => s.mem.db, openwa: s.openwa, raise: async () => true, now: () => s.clock.now, mode };
   const handlers = { ...pendingHandlers(deps), ...reminderHandlers(deps) };
   const policy = { ruleset: s.ruleset, directory: s.dir };
   let t = 0;
@@ -43,21 +46,22 @@ export function toolEnv({ morningBrief, docs = sendPolicyDocs(), ...rest } = {})
   const audits = [];
   const noticeFails = { on: false };
 
-  async function run(tool, input, ev, { now = s.clock.now } = {}) {
+  async function run(tool, input, ev, { now = s.clock.now, as = mode } = {}) {
     const toolUseId = `toolu_b12${++t}`;
     const claim = { eventId: ev.id, toolUseId };
     const ctx = { tool, input, event: { id: ev.id, doc: ev.doc, actor: ev.actor, claim }, actor: auditActor(ev.actor), caller: { id: 'fake-token-1', kind: 'loop' }, eventId: ev.id, toolUseId, now, policy, policyOk: true };
-    return handlers[tool](ctx);
+    const own = as === mode ? handlers : { ...pendingHandlers({ ...deps, mode: as }), ...reminderHandlers({ ...deps, mode: as }) };
+    return own[tool](ctx);
   }
 
-  const scheduler = () =>
+  const scheduler = (as = mode) =>
     createScheduler({
       db: () => s.mem.db,
       policy: { state: () => ({ ok: true, snapshot: policy }) },
       audit: async (e) => void audits.push(e),
       raise: async (type, ids = {}) => (s.alerts.push({ type, ids }), true),
       sealKey: () => SEAL_KEY,
-      send: deps,
+      send: { ...deps, mode: as },
       notifyExpired: async (a) => {
         if (noticeFails.on) throw new Error('down');
         notices.push({ chat: a.chatName, action: a.action });

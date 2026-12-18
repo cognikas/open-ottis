@@ -1,11 +1,14 @@
 // The owner's answers to questions (docs/phase-2b.md §6.2): intake's step 4 (tools/events/intake.ts asks once
 // per owner event, before it is queued). Only a message in the owner's own chats or the talk thread can answer one.
 // A question matches by (1) a quote of its copy, (2) its ref, (3) the owner's next message with exactly one open.
-// A session's question gets only a quote or ref match; a bare yes to a code-built question decides its
-// action again as the owner (redecide, exactly once); a bare no to a session's post rejects it.
+// A session's question gets only a quote or ref match, and so does one drafted in shadow mode; outside shadow mode
+// one made in shadow is never matched, nor is any answered by a talk line taken in there (shadow.ts). A bare yes to
+// a code-built question decides its action again as the owner (redecide, exactly once); a bare no to a session's
+// post rejects it.
 // Exactly once: the first decision is kept on a row keyed (event, code:answer) and each effect is claimed on
 // that row before it runs; the action's own claim makes a second yes a no-op (docs/phase-2b.md §6.2).
 import type { Db } from 'mongodb';
+import { auditOutcome } from '../audit.ts';
 import type { AuditWriter } from '../audit.ts';
 import { auditActor, CARLOS_TRUSTS, eventActor } from '../events/actor.ts';
 import type { MatchQuestion, QuestionMatch } from '../events/intake.ts';
@@ -16,6 +19,7 @@ import { hasIntakeSeal, KNOWN_FIELDS, KNOWN_PROJECTION } from '../events/seal.ts
 import type { SealKey } from '../events/seal.ts';
 import { ANSWER_TEXT_MAX, isAnswersQuestion, PROPOSED_STATUSES } from '../events/view.ts';
 import { cutPoints, holdsPhone, safeName, stripFormat, UNKNOWN_CHAT } from '../names.ts';
+import type { OpenWaMode } from '../openwa/types.ts';
 import type { LoadedPolicy, PolicyHolder } from '../policy.ts';
 import { ottisRunning } from '../state.ts';
 import { hasSecrets, sha256 } from './content.ts';
@@ -25,6 +29,7 @@ import { ANSWER_ROW, isBareNo, isBareYes, NEXT_MESSAGE_MS, QUESTIONS, refAtStart
 import type { QuestionDoc } from './questions.ts';
 import { INBOX, NOT_WAITING_MESSAGE, redecide, replyCarlos } from './send.ts';
 import type { ProposedAction, SendDeps } from './send.ts';
+import { notShadowWork, shadowBarred, shadowStamp } from './shadow.ts';
 import { postTalk } from './talk.ts';
 
 /** An unread inbox item lives 14 days (§6.3). */
@@ -85,21 +90,23 @@ function answersHere(event: EventDoc, view: EventView, dir: SendDirectory): bool
   return event.kind === 'wa-message' && view.chat !== null && isCarlosChat(dir.chat(view.chat.id));
 }
 
-async function findQuestion(db: Db, event: EventDoc, view: EventView): Promise<{ q: QuestionDoc; by: MatchedBy } | null> {
+async function findQuestion(db: Db, event: EventDoc, view: EventView, mode: OpenWaMode): Promise<{ q: QuestionDoc; by: MatchedBy } | null> {
   const questions = db.collection<QuestionDoc>(QUESTIONS);
+  const open = { status: 'open' as const, ...notShadowWork(mode) };
   const text = view.message?.text ?? '';
   const quotedKey = view.message?.quoted?.id ?? null;
   if (quotedKey) {
-    const q = await questions.findOne({ sentKeys: quotedKey, status: 'open' });
+    const q = await questions.findOne({ sentKeys: quotedKey, ...open });
     if (q) return { q, by: 'quote' };
   }
   const ref = refAtStart(text);
   if (ref) {
-    const q = await questions.findOne({ ref, status: 'open' });
+    const q = await questions.findOne({ ref, ...open });
     if (q) return { q, by: 'ref' };
   }
-  const open = await questions.find({ status: 'open' }).limit(2).toArray();
-  const q = open.length === 1 ? open[0] : undefined;
+    // A drafted question was never seen, so no message is the answer to it.
+  const listed = await questions.find({ ...open, drafted: { $ne: true } }).limit(2).toArray();
+  const q = listed.length === 1 ? listed[0] : undefined;
   if (!q || q.origin === 'session') return null;
   const sentAt = q.sentAt ?? q.at;
   if (sentAt.getTime() > event.at.getTime() || event.at.getTime() - sentAt.getTime() > NEXT_MESSAGE_MS) return null;
@@ -154,13 +161,13 @@ export function questionMatcher(deps: MatchDeps): MatchQuestion {
     const policy = deps.policy.state().snapshot;
     if (!policy) throw new Error('match: no policy'); // intake runs only on a loaded one; it tries again
     const dir = policy.directory as SendDirectory;
-    if (!answersHere(event, view, dir)) return null;
+    if (!answersHere(event, view, dir) || shadowBarred(deps.send.mode, event)) return null;
     const rows = db.collection<Record<string, unknown>>(ACTIONS);
     const key = { eventId: event._id, toolUseId: ANSWER_ROW };
 
     let row = (await rows.findOne(key)) as unknown as AnswerRow | null;
     if (!row) {
-      const found = await findQuestion(db, event, view);
+      const found = await findQuestion(db, event, view, deps.send.mode);
       if (!found) return null;
       const { q, by } = found;
       const action = q.action ? ((await rows.findOne({ eventId: q.action.eventId, toolUseId: q.action.toolUseId }, { projection: { status: 1, proposed: 1, sessionId: 1 } })) as ActionDoc | null) : null;
@@ -171,7 +178,7 @@ export function questionMatcher(deps: MatchDeps): MatchQuestion {
       const made: AnswerRow = { ...key, questionId: q._id, by, kind, handled: kind !== 'loop', answersQuestion: answersOf(q, by, dir, action) };
       try {
                 // Named by the event as well as keyed by it.
-        await rows.insertOne({ _id: `${ANSWER_ROW}:${event._id}`, ...made, tool: 'answer', status: 'matched', at: now } as never);
+        await rows.insertOne({ _id: `${ANSWER_ROW}:${event._id}`, ...made, tool: 'answer', status: 'matched', at: now, ...shadowStamp(deps.send.mode) } as never);
         row = made;
       } catch (err) {
         if ((err as { code?: unknown }).code !== 11000) throw err;
@@ -333,13 +340,13 @@ async function executeYes(
     actor: out.audit?.actor ?? null,
     verdict: out.audit?.verdict ?? null,
     ruleId: out.audit?.ruleId ?? null,
-    outcome: r.is_error ? 'error' : 'ok',
+    outcome: auditOutcome(r, out.audit),
     error: r.is_error ? r.content.error : null,
     targetChatId: out.audit?.targetChatId ?? null,
     messageIds: out.audit?.messageIds ?? [],
   });
   const status = r.is_error ? null : r.content.status;
-  await rows.updateOne({ eventId: row.eventId, toolUseId: row.toolUseId }, { $set: { outcome: r.is_error ? r.content.error : String(status) } });
+  await rows.updateOne({ eventId: row.eventId, toolUseId: row.toolUseId }, { $set: { outcome: r.is_error ? r.content.error : out.audit?.drafted ? 'drafted' : String(status) } });
     // sent, sent_to_panel, or awaiting_approval: its status says what came of it.
   if (status === 'held') return tell(await actionOf());
   if (status === 'unknown') return say('It may have gone to {chat}; it is being checked.');

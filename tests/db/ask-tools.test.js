@@ -56,10 +56,10 @@ describe('ask_carlos, questions and answers on ottis_test (B9)', { skip: SKIP },
     const wa = createFakeWhatsApp({ now: () => clock.getTime() });
     for (const c of policy.state().snapshot.directory.chats) for (const w of c.waIds) wa.addChat(w, c.name);
     const openwa = createFakeOpenWa(wa);
-    const asks = createAsks({ db: dbFn, openwa, raise, audit, policy, hashKey: () => HASH_KEY, now: () => clock });
-    const evs = createEvents({ db: dbFn, policy, raise, audit, hashKey: () => HASH_KEY, now: () => clock, matchQuestion: asks.matchQuestion });
+    const asks = createAsks({ db: dbFn, openwa, mode: 'fake', raise, audit, policy, hashKey: () => HASH_KEY, now: () => clock });
+    const evs = createEvents({ db: dbFn, policy, raise, audit, hashKey: () => HASH_KEY, now: () => clock, matchQuestion: asks.matchQuestion, mode: 'fake' });
     const gate = createTokenGate({ db: dbFn, audit, raise, now: () => clock.getTime() });
-    const handlers = { ...sendHandlers({ db: dbFn, openwa, raise, onAsk: asks.onAsk, now: () => clock }), ...askHandlers({ db: dbFn, openwa, raise, now: () => clock }) };
+    const handlers = { ...sendHandlers({ db: dbFn, openwa, mode: 'fake', raise, onAsk: asks.onAsk, now: () => clock }), ...askHandlers({ db: dbFn, openwa, mode: 'fake', raise, now: () => clock }) };
     const toolsApp = createToolsApp({ hosts: HOSTS, db: dbFn, policy, gate, audit, raise, hashKey: () => HASH_KEY, openwa, events: evs.hooks, handlers, routes: evs.routes, now: () => clock });
     const server = createServer(toolsApp.handle);
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -69,7 +69,7 @@ describe('ask_carlos, questions and answers on ottis_test (B9)', { skip: SKIP },
       wa,
       intake: evs.intake,
       sweep: asks.sweep,
-      session: (input) => askForSession({ db: dbFn, openwa, raise, now: () => clock }, { policy: policy.state().snapshot, now: clock, ...input }),
+      session: (input) => askForSession({ db: dbFn, openwa, mode: 'fake', raise, now: () => clock }, { policy: policy.state().snapshot, now: clock, ...input }),
       take: () => post('events/take'),
       call: (eventId, toolUseId, name, input) => post('call', { event_id: eventId, tool_use_id: toolUseId, name, input }),
       close: async () => {

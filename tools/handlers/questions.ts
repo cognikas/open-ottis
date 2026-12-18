@@ -53,6 +53,10 @@ export interface QuestionDoc {
   answeredAt?: Date;
   answeredBy?: string;
   code?: string;
+    /** Made in shadow mode (shadow.ts). */
+  shadow?: true;
+    /** Its copies were drafted, never sent (shadow mode): Carlos never saw it. */
+  drafted?: boolean;
 }
 
 /** q:<20 hex>, from the event and what asks under it. */

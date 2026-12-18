@@ -5,6 +5,7 @@ import type { RaiseAlert } from '../alerts.ts';
 import type { Route } from '../app.ts';
 import type { AuditWriter } from '../audit.ts';
 import type { EventHooks } from '../call.ts';
+import type { OpenWaMode } from '../openwa/types.ts';
 import type { PolicyHolder } from '../policy.ts';
 import { createEventHooks } from './calls.ts';
 import { createIntake } from './intake.ts';
@@ -35,6 +36,8 @@ export interface EventsDeps {
   now?: () => Date;
   /** Intake step 4 (docs/phase-2b.md §6.2); none until set. */
   matchQuestion?: MatchQuestion;
+  /** OTTIS_OPENWA_MODE: in shadow each claim and each event the tools insert is stamped. */
+  mode: OpenWaMode;
 }
 
 export interface Events {
@@ -47,8 +50,8 @@ export function createEvents(deps: EventsDeps): Events {
   const sealKey = sealKeyFrom(deps.hashKey);
   const { db, policy, raise, audit } = deps;
   return {
-    hooks: createEventHooks({ db, policy, raise, audit, sealKey }),
+    hooks: createEventHooks({ db, policy, raise, audit, sealKey, mode: deps.mode }),
     routes: eventRoutes({ db, audit, raise, sealKey }),
-    intake: createIntake({ db, policy, audit, sealKey, now: deps.now, matchQuestion: deps.matchQuestion }),
+    intake: createIntake({ db, policy, audit, sealKey, now: deps.now, matchQuestion: deps.matchQuestion, mode: deps.mode }),
   };
 }

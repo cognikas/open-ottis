@@ -1,10 +1,12 @@
 // The 24 h of questions and approvals, swept every minute (docs/phase-2b.md §6.2, §7): open questions and
 // actions awaiting approval expire (with their approvals, audited approval.expired); a rejected approval
 // ends its action; an approval left `executing` 5 minutes is reset or marked executed; a question stuck
-// `sending` becomes failed. Only updates (a status claim each), never sends.
+// `sending` becomes failed. Outside shadow mode, those made in shadow expire at once (shadow.ts). Only updates (a status
+// claim each), never sends.
 import type { Db } from 'mongodb';
 import type { AuditWriter } from '../audit.ts';
 import { ACTIONS } from '../events/model.ts';
+import type { OpenWaMode } from '../openwa/types.ts';
 import type { Notice } from './outcome.ts';
 import { APPROVALS, QUESTION_OPEN_MS, QUESTIONS } from './questions.ts';
 import type { QuestionDoc } from './questions.ts';
@@ -25,6 +27,8 @@ const BATCH = 50;
 export interface AskSweepDeps {
   db: () => Db;
   audit: AuditWriter;
+  /** OTTIS_OPENWA_MODE: outside shadow, what was made in shadow expires now. */
+  mode: OpenWaMode;
   now?: () => Date;
   everyMs?: number;
 }
@@ -64,25 +68,30 @@ export function createAskSweep(deps: AskSweepDeps): AskSweep {
     const questions = db.collection<QuestionDoc>(QUESTIONS);
     const actions = db.collection<Record<string, unknown>>(ACTIONS);
     let n = 0;
+        // Due: past its 24 h, or made in shadow while the mode is another.
+    const due = (field: string): Record<string, unknown> => (deps.mode === 'shadow' ? { [field]: { $lte: old } } : { $or: [{ [field]: { $lte: old } }, { shadow: true }] });
 
-    for (const q of await questions.find({ status: 'open', at: { $lte: old } }).limit(BATCH).toArray()) {
+    for (const q of await questions.find({ status: 'open', ...due('at') }).limit(BATCH).toArray()) {
       const took = await questions.updateOne({ _id: q._id, status: 'open' }, { $set: { status: 'expired', expiredAt: at } });
       if (took.modifiedCount !== 1) continue;
       n += 1;
       if (q.action) await actions.updateOne({ eventId: q.action.eventId, toolUseId: q.action.toolUseId, status: 'asked', questionId: q._id }, { $set: { status: 'expired', expiredAt: at } });
     }
         // An asked action whose question never opened expires on its own time all the same.
-    for (const a of (await actions.find({ status: 'asked', askedAt: { $lte: old } }).limit(BATCH).toArray()) as unknown as WaitingAction[]) {
+    for (const a of (await actions.find({ status: 'asked', ...due('askedAt') }).limit(BATCH).toArray()) as unknown as WaitingAction[]) {
       await actions.updateOne({ _id: a._id, status: 'asked' } as never, { $set: { status: 'expired', expiredAt: at } });
     }
 
-    for (const a of (await actions.find({ status: 'awaiting-approval', askedAt: { $lte: old } }).limit(BATCH).toArray()) as unknown as WaitingAction[]) {
+    for (const a of (await actions.find({ status: 'awaiting-approval', ...due('askedAt') }).limit(BATCH).toArray()) as unknown as WaitingAction[]) {
       const took = await actions.updateOne({ _id: a._id, status: 'awaiting-approval' } as never, { $set: { status: 'expired', expiredAt: at } });
       if (took.modifiedCount !== 1) continue;
       if (typeof a.approvalId === 'string' && (await expireApproval(db, a.approvalId, a, at))) n += 1;
     }
     const approvals = db.collection<Record<string, unknown>>(APPROVALS);
-    for (const p of await approvals.find({ status: 'pending', at: { $lte: old } }).limit(BATCH).toArray()) {
+    const pending = { status: 'pending', at: { $lte: old } };
+        // One made in shadow goes approved or not: it is never run in another mode.
+    const open = deps.mode === 'shadow' ? pending : { $or: [pending, { status: { $in: ['pending', 'approved'] }, shadow: true }] };
+    for (const p of await approvals.find(open as never).limit(BATCH).toArray()) {
       if (typeof p._id !== 'string') continue;
       const a = (await actions.findOne({ approvalId: p._id }, { projection: { eventId: 1, toolUseId: 1 } })) as WaitingAction | null;
       const key = a && typeof a.eventId === 'string' && typeof a.toolUseId === 'string' ? { eventId: a.eventId, toolUseId: a.toolUseId } : null;

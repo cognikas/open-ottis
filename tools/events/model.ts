@@ -101,6 +101,8 @@ export interface EventDoc {
   doneAt?: Date;
   /** HMACs only the tools can make (seal.ts): insert for the events they insert, intake once taken in. */
   seal?: { insert?: string; intake?: string };
+  /** Inserted by the tools in shadow mode (handlers/shadow.ts): outside shadow nothing acts under it. */
+  shadow?: true;
 }
 
 /** The stored event as a handler sees it: the fields its intake seal covers plus the tools' own fields that change after intake (seal.ts). */
