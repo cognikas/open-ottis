@@ -8,6 +8,7 @@ import list from 'ottis/db/tools-collections.json' with { type: 'json' };
 import { canonicalJson, CHAT_OR_PANEL, CHAT_OR_SESSION, MSG, TOOL_NAMES } from './defs/index.ts';
 import { toolsAjv, errorLine } from './defs/validate.ts';
 import { TOOL_ERROR_CODES } from './errors.ts';
+import type { ToolResult } from './errors.ts';
 
 export const AUDIT_COLLECTION: string = list.tools.audit;
 
@@ -33,6 +34,13 @@ export type CallStep = (typeof CALL_STEPS)[number];
 
 export const DENIALS = Object.freeze(['malformed', 'unknown', 'revoked', 'expired', 'owner', 'scope', 'binding', 'rate-limited'] as const);
 export type Denial = (typeof DENIALS)[number];
+
+/** A call's outcome; drafted: shadow mode, its send was drafted, not sent. */
+export const OUTCOMES = Object.freeze(['ok', 'error', 'drafted'] as const);
+export type AuditOutcome = (typeof OUTCOMES)[number];
+
+/** The outcome of a handler's result, for the audit. */
+export const auditOutcome = (result: ToolResult, audit?: { drafted?: boolean } | null): AuditOutcome => (result.is_error ? 'error' : audit?.drafted ? 'drafted' : 'ok');
 
 const str = (pattern: string, maxLength = 120) => ({ type: 'string', maxLength, pattern });
 const nullable = (schema: object) => ({ anyOf: [{ type: 'null' }, schema] });
@@ -64,7 +72,7 @@ const SCHEMAS = {
       verdict: nullable({ enum: ['allow', 'deny', 'ask'] }),
       ruleId: nullable(str(RULE_ID, 120)),
       obligations: { type: 'array', maxItems: 10, items: str(SLUG, 40) },
-      outcome: { enum: ['ok', 'error'] },
+      outcome: { enum: [...OUTCOMES] },
       error: nullable({ enum: [...TOOL_ERROR_CODES, 'bad-request'] }),
       step: { enum: CALL_STEPS.filter((s) => s !== 'token') },
       // A repeated (event_id, tool_use_id) answered with its first result.
@@ -176,7 +184,7 @@ const SCHEMAS = {
       }),
       verdict: nullable({ enum: ['allow', 'deny', 'ask'] }),
       ruleId: nullable(str(RULE_ID, 120)),
-      outcome: { enum: ['ok', 'error'] },
+      outcome: { enum: [...OUTCOMES] },
       error: nullable({ enum: [...TOOL_ERROR_CODES] }),
       targetChatId: nullable({ anyOf: [str(CHAT_OR_PANEL), str(CHAT_OR_SESSION)] }),
       messageIds: { type: 'array', maxItems: 4, items: str(MSG, 40) },
@@ -252,6 +260,8 @@ const SCHEMAS = {
       questionId: nullable(str(QUESTION_ID, 30)),
       targetChatId: nullable(str(CHAT_OR_PANEL)),
       messageIds: { type: 'array', maxItems: 4, items: str(MSG, 40) },
+      // Optional, shadow mode only: the post or question was drafted, not sent.
+      outcome: { const: 'drafted' },
       // A file posted or downloaded: the store's id only.
       mediaId: nullable(str('^media:[0-9a-f]{24}$', 30)),
       inputHash: nullable(str(HEX64, 64)),

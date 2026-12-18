@@ -7,6 +7,8 @@ import type { AuditWriter } from '../audit.ts';
 import type { EventCheck, EventCheckInput, EventHooks } from '../call.ts';
 import { toolError } from '../errors.ts';
 import type { ToolResult } from '../errors.ts';
+import { shadowBarred, shadowStamp } from '../handlers/shadow.ts';
+import type { OpenWaMode } from '../openwa/types.ts';
 import type { PolicyHolder } from '../policy.ts';
 import { auditActor, eventActor } from './actor.ts';
 import { claimCall, settleClaim } from './claims.ts';
@@ -24,6 +26,8 @@ export interface EventHooksDeps {
   raise: RaiseAlert;
   audit: AuditWriter;
   sealKey: SealKey;
+  /** OTTIS_OPENWA_MODE: in shadow each claim is stamped (handlers/shadow.ts); outside shadow nothing acts under an event the tools inserted in shadow. */
+  mode: OpenWaMode;
 }
 
 const CAP_FIELD = { read: 'reads', act: 'actions' } as const;
@@ -33,6 +37,7 @@ const CAP_MESSAGE = {
 } as const;
 export const STOP_MESSAGE = 'The input was invalid again: stop. This event has failed, and nothing more runs under it.';
 const NO_POLICY_MESSAGE = 'The policy has not been loaded yet, so no call can run; nothing was done.';
+export const SHADOW_EVENT_MESSAGE = 'This event came from shadow mode; nothing was done.';
 
 /** Raises the count of one counter if it is under its cap. True when it was raised. */
 async function underCap(db: Db, id: string, field: keyof Counters, cap: number): Promise<boolean> {
@@ -72,7 +77,7 @@ export function createEventHooks(deps: EventHooksDeps): EventHooks {
     const doc = await db.collection<EventDoc>(EVENTS).findOneAndUpdate(
       { _id: input.eventId, status: 'taken', 'lease.by': input.caller.id, 'lease.until': { $gt: at }, at: { $gt: cutoff(at) } },
       { $set: { 'lease.until': new Date(at.getTime() + LEASE_MS) } },
-      { returnDocument: 'after', projection: KNOWN_PROJECTION },
+      { returnDocument: 'after', projection: { ...KNOWN_PROJECTION, shadow: 1 } },
     );
     if (!doc) return noEvent(input);
     if (!hasIntakeSeal(key, doc)) {
@@ -92,10 +97,18 @@ export function createEventHooks(deps: EventHooksDeps): EventHooks {
       return { ok: true, event: { id: doc._id, doc: known, actor: a.actor, claim: null }, actor };
     }
 
+    // Inserted by the tools in shadow, and the mode is another: no act runs under it, and the event is closed.
+    if (input.kind === 'act' && shadowBarred(deps.mode, doc)) {
+      await db
+        .collection<EventDoc>(EVENTS)
+        .updateOne({ _id: doc._id, status: 'taken', 'lease.by': input.caller.id }, { $set: { status: 'failed', outcome: { kind: 'failed', code: 'shadow' }, lease: null, doneAt: at } });
+      return { ok: false, code: 'unavailable', message: SHADOW_EVENT_MESSAGE };
+    }
+
     // Act and end: one claim before anything acts, and before any cap is counted.
     const claim: ClaimKey = { eventId: doc._id, toolUseId: input.toolUseId };
-    const c = await claimCall(db, { ...claim, tool: input.tool, by: input.caller.id, now: at });
-    if (c.state === 'replay') return { ok: true, replay: c.result, actor };
+    const c = await claimCall(db, { ...claim, tool: input.tool, by: input.caller.id, now: at, stamp: shadowStamp(deps.mode) });
+    if (c.state === 'replay') return { ok: true, replay: c.result, actor, drafted: c.drafted };
     if (c.state === 'running') return { ok: false, code: 'unavailable', message: 'The same call is still running; nothing was done again.' };
     if (c.state === 'other-tool') return { ok: false, code: 'invalid-input', message: 'This tool_use_id was used for another tool; nothing was done.' };
     if (input.kind === 'act' && !(await underCap(db, doc._id, 'actions', CAPS.actions))) {
@@ -120,8 +133,8 @@ export function createEventHooks(deps: EventHooksDeps): EventHooks {
     return toolError('cap-reached', STOP_MESSAGE);
   }
 
-  async function settle(input: EventCheckInput & { event: KnownEvent }, result: ToolResult): Promise<void> {
-    if (input.event.claim) await settleClaim(deps.db(), input.event.claim, result, input.now);
+  async function settle(input: EventCheckInput & { event: KnownEvent }, result: ToolResult, drafted: boolean): Promise<void> {
+    if (input.event.claim) await settleClaim(deps.db(), input.event.claim, result, input.now, drafted);
   }
 
   return { check, inputError, settle };

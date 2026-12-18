@@ -14,7 +14,7 @@ export interface ToolsConfig {
   listen: string;
   hosts: readonly string[];
   mongo: { url: string; dbName: 'ottis' | 'ottis_test'; username: 'ottis_tools' };
-  /** OTTIS_OPENWA_MODE (fake by default; shadow refused), the URL for that mode, the OpenWA session. */
+  /** OTTIS_OPENWA_MODE (fake by default), the URL for that mode, the OpenWA session. */
   openwa: OpenWaConfig;
 }
 
@@ -48,16 +48,15 @@ function openWaUrl(name: string, raw: string): string {
   throw new ConfigError(`${name} must be http(s)://host[:port], without credentials, path or query`);
 }
 
-/** The OpenWA mode (docs/phase-2b.md §11): fake (default), shadow (refused), or live (needs OTTIS_OPENWA_URL and the ottis database). */
+/** The OpenWA mode (docs/phase-2b.md §11, docs/phase-3.md §4): fake (default), or shadow or live (each needs OTTIS_OPENWA_URL and the ottis database). */
 function openWaConfig(src: ConfigSources, dotenv: Record<string, string | undefined> | null, dbName: 'ottis' | 'ottis_test'): OpenWaConfig {
   const mode = src.env.OTTIS_OPENWA_MODE || dotenv?.OTTIS_OPENWA_MODE || 'fake';
-  if (mode === 'shadow') throw new ConfigError('OTTIS_OPENWA_MODE=shadow comes with phase 3; 2B runs fake only');
-  if (mode !== 'fake' && mode !== 'live') throw new ConfigError('OTTIS_OPENWA_MODE must be fake, shadow or live');
+  if (mode !== 'fake' && mode !== 'shadow' && mode !== 'live') throw new ConfigError('OTTIS_OPENWA_MODE must be fake, shadow or live');
   const session = src.env.OTTIS_OPENWA_SESSION || dotenv?.OTTIS_OPENWA_SESSION || 'ottis';
   if (!OPENWA_SESSION.test(session)) throw new ConfigError('OTTIS_OPENWA_SESSION must be 1 to 64 letters, digits, - or _');
-  if (mode === 'live') {
-    if (dbName !== 'ottis') throw new ConfigError('OTTIS_OPENWA_MODE=live runs only on the ottis database, never ottis_test');
-    if (!src.env.OTTIS_OPENWA_URL) throw new ConfigError('OTTIS_OPENWA_URL must be set in live mode');
+  if (mode === 'shadow' || mode === 'live') {
+    if (dbName !== 'ottis') throw new ConfigError(`OTTIS_OPENWA_MODE=${mode} runs only on the ottis database, never ottis_test`);
+    if (!src.env.OTTIS_OPENWA_URL) throw new ConfigError(`OTTIS_OPENWA_URL must be set in ${mode} mode`);
     return Object.freeze({ mode, url: openWaUrl('OTTIS_OPENWA_URL', src.env.OTTIS_OPENWA_URL), session });
   }
   // From the process env only, never .env.
@@ -120,7 +119,7 @@ export function auditKey(src: ConfigSources): string {
   return key;
 }
 
-/** OpenWA's API key, read now (secret openwa_api_key, or OTTIS_OPENWA_API_KEY in .env): live mode only. */
+/** OpenWA's API key, read now (secret openwa_api_key, or OTTIS_OPENWA_API_KEY in .env): shadow and live modes only. */
 export function openWaApiKey(src: ConfigSources): string {
   const key = src.secret('openwa_api_key') ?? src.dotenv(['OTTIS_OPENWA_API_KEY'])?.OTTIS_OPENWA_API_KEY ?? '';
   if (!API_KEY.test(key)) throw new ConfigError('the OpenWA API key (secret openwa_api_key) must be 16 to 512 printable characters, without spaces');

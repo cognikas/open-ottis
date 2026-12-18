@@ -4,6 +4,8 @@
 // A send is `failed` only when nothing went out (no connection, a key not in the chat, or a 4xx that says nothing was sent: sendFailure,
 // types.ts); otherwise `unknown`. One connection per request (no keep-alive), so a stale socket never becomes a resend.
 // Fake mode (requireFakeMarker): every call is refused until GET /api/health has carried the fake's marker.
+// Shadow and live (refuseFakeMarker): every keyed call is refused until it has answered without the marker.
+// Shadow mode (sendsOff): every send is `failed` (unavailable) before any request, and no request but a GET ever leaves.
 import { request as httpRequest } from 'node:http';
 import type { ClientRequest, IncomingHttpHeaders, IncomingMessage, RequestOptions } from 'node:http';
 import { request as httpsRequest } from 'node:https';
@@ -52,6 +54,10 @@ export interface ClientOptions {
   apiKey: () => string;
   /** Fake mode: refuse everything until /api/health has shown the fake's marker. */
   requireFakeMarker: boolean;
+  /** Shadow and live: refuse every keyed call until /api/health has answered without the fake's marker. */
+  refuseFakeMarker?: boolean;
+  /** Shadow mode: sends make no request and answer failed (unavailable). */
+  sendsOff?: boolean;
   /** Tests shorten these. */
   timeouts?: Partial<typeof TIMEOUTS>;
 }
@@ -156,7 +162,11 @@ export function createOpenWaClient(opts: ClientOptions): OpenWa {
   const origin = new URL(opts.baseUrl).origin;
   const sessionPath = `/sessions/${seg(opts.session)}`;
   const t = { ...TIMEOUTS, ...opts.timeouts };
-  let markerSeen = !opts.requireFakeMarker;
+  const sendsOff = opts.sendsOff === true;
+  const refuseMarker = opts.refuseFakeMarker === true;
+  /** A health answer that lets keyed calls go: ok, with the marker in fake mode, without it in shadow and live. */
+  const fits = (h: { ok: boolean; fake: boolean }): boolean => h.ok && (opts.requireFakeMarker ? h.fake : !(refuseMarker && h.fake));
+  let cleared = !opts.requireFakeMarker && !refuseMarker;
   let markerCheck: Promise<boolean> | null = null;
 
   function readKey(): string | null {
@@ -173,6 +183,7 @@ export function createOpenWaClient(opts: ClientOptions): OpenWa {
     for (const [k, v] of Object.entries(a.query ?? {})) url.searchParams.set(k, v);
     // Every variable part was encoded into one segment, so this cannot change; a last guard all the same.
     if (url.origin !== origin) return { kind: 'not-sent' };
+    if (sendsOff && a.method !== 'GET') return { kind: 'not-sent' };
     const headers: Record<string, string> = { accept: a.accept ?? 'application/json' };
     if (a.key) {
       const key = readKey();
@@ -195,13 +206,13 @@ export function createOpenWaClient(opts: ClientOptions): OpenWa {
     return { ok: v?.status === 'ok', fake: v?.ottisFake === FAKE_MARKER };
   }
 
-  /** Fake mode: has the marker been seen? If not, ask for it once (callers share the check). */
+  /** Has a health answer that fits been seen? If not, ask once (callers share the check). */
   function ready(): Promise<boolean> {
-    if (markerSeen) return Promise.resolve(true);
+    if (cleared) return Promise.resolve(true);
     markerCheck ??= healthAnswer(t.health)
       .then((h) => {
-        if (h.ok && h.fake) markerSeen = true;
-        return markerSeen;
+        if (fits(h)) cleared = true;
+        return cleared;
       })
       .finally(() => {
         markerCheck = null;
@@ -250,6 +261,7 @@ export function createOpenWaClient(opts: ClientOptions): OpenWa {
   return {
     sendText: (chat, text, o = {}) =>
       neverThrows(async () => {
+        if (sendsOff) return failed('unavailable');
         const bad = checkText(chat, text, o.quoteKey);
         if (bad) return failed(bad);
         if (!(await ready())) return failed('unavailable');
@@ -265,6 +277,7 @@ export function createOpenWaClient(opts: ClientOptions): OpenWa {
 
     sendFile: (chat, file, o = {}) =>
       neverThrows(async () => {
+        if (sendsOff) return failed('unavailable');
         const bad = checkFile(chat, file, o.name, o.caption);
         if (bad) return failed(bad);
         if (!(await ready())) return failed('unavailable');
@@ -276,6 +289,7 @@ export function createOpenWaClient(opts: ClientOptions): OpenWa {
 
     forward: (o) =>
       neverThrows(async () => {
+        if (sendsOff) return failed('unavailable');
         const bad = checkForward(o);
         if (bad) return failed(bad);
         if (!(await ready())) return failed('unavailable');
@@ -320,8 +334,8 @@ export function createOpenWaClient(opts: ClientOptions): OpenWa {
       let healthy = false;
       try {
         const h = await healthAnswer(left());
-        if (h.ok && (!opts.requireFakeMarker || h.fake)) {
-          markerSeen = true;
+        if (fits(h)) {
+          cleared = true;
           // The session, with the key: ready means WhatsApp is connected (and the key works).
           const r = await call({ method: 'GET', path: sessionPath, key: true, timeoutMs: left(), maxBody: 64 * 1024 });
           healthy = r.kind === 'answer' && ok2xx(r.status) && asRecord(parseJson(r.body))?.status === 'ready';
@@ -329,7 +343,7 @@ export function createOpenWaClient(opts: ClientOptions): OpenWa {
       } catch {
         healthy = false;
       }
-      if (!healthy && opts.requireFakeMarker) markerSeen = false;
+      if (!healthy && (opts.requireFakeMarker || refuseMarker)) cleared = false;
       return healthy;
     },
   };

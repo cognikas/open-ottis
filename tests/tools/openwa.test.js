@@ -310,6 +310,9 @@ describe('modes', () => {
     assert.deepEqual(await openwa.sendText(DM, 'hi'), { status: 'failed', code: 'unknown-chat' });
     assert.equal(describeOpenWa({ mode: 'fake', url: null, session: 'ottis' }), 'OpenWA fake (in process)');
     assert.throws(() => createOpenWa({ mode: 'live', url: null, session: 'ottis' }, { apiKey: () => 'x' }), /URL/);
+    assert.throws(() => createOpenWa({ mode: 'shadow', url: null, session: 'ottis' }, { apiKey: () => 'x' }), /shadow mode needs the OpenWA URL/);
+    assert.equal(describeOpenWa({ mode: 'shadow', url: 'http://openwa:2785', session: 'ottis' }), 'OpenWA shadow (live reads, sends drafted)');
+    assert.equal(describeOpenWa({ mode: 'live', url: 'http://openwa:2785', session: 'ottis' }), 'OpenWA live');
   });
 
   test('live sends are approved only by a date in ottistools_state; anything else, or a failed read, is no', async () => {
@@ -350,19 +353,29 @@ describe('configuration of OpenWA', () => {
     assert.ok(Object.isFrozen(loadToolsConfig(sources()).openwa));
   });
 
-  test('shadow is phase 3 and other modes are refused; live needs a plain origin', () => {
-    assert.throws(() => cfg({ OTTIS_OPENWA_MODE: 'shadow' }), (err) => err instanceof ConfigError && /phase 3/.test(err.message));
-    assert.throws(() => cfg({}, { OTTIS_OPENWA_MODE: 'shadow' }), /phase 3/, 'from .env too');
-    for (const mode of ['Live', 'LIVE', 'real', 'fake ']) assert.throws(() => cfg({ OTTIS_OPENWA_MODE: mode }), ConfigError, mode);
-    assert.throws(() => cfg({ OTTIS_OPENWA_MODE: 'live' }), /OTTIS_OPENWA_URL must be set/);
+  test('other modes are refused; live needs a plain origin', () => {
+    for (const mode of ['Live', 'LIVE', 'real', 'fake ', 'Shadow']) assert.throws(() => cfg({ OTTIS_OPENWA_MODE: mode }), ConfigError, mode);
+    assert.throws(() => cfg({ OTTIS_OPENWA_MODE: 'live' }), /OTTIS_OPENWA_URL must be set in live mode/);
     assert.throws(() => cfg({ OTTIS_OPENWA_MODE: 'live', OTTIS_OPENWA_URL: 'http://openwa:2785', OTTIS_TOOLS_DB: 'ottis_test' }), /only on the ottis database/, 'test users can write ottistools_state there');
     assert.equal(cfg({ OTTIS_TOOLS_DB: 'ottis_test' }).mode, 'fake');
     assert.deepEqual({ ...cfg({ OTTIS_OPENWA_MODE: 'live', OTTIS_OPENWA_URL: 'http://openwa:2785' }) }, { mode: 'live', url: 'http://openwa:2785', session: 'ottis' });
     for (const url of ['http://user:pw@openwa:2785', 'http://openwa:2785/api', 'http://openwa:2785/?x=1', 'ftp://openwa', 'http://openwa:99999', 'http://-openwa', 'openwa:2785', 'http://open wa']) {
       assert.throws(() => cfg({ OTTIS_OPENWA_MODE: 'live', OTTIS_OPENWA_URL: url }), ConfigError, url);
+      assert.throws(() => cfg({ OTTIS_OPENWA_MODE: 'shadow', OTTIS_OPENWA_URL: url }), ConfigError, url);
       assert.throws(() => cfg({ OTTIS_OPENWA_FAKE_URL: url }), ConfigError, url);
     }
     for (const session of ['-x', 'a/b', 'a b', '..', 'x'.repeat(65)]) assert.throws(() => cfg({ OTTIS_OPENWA_SESSION: session }), ConfigError, session);
+  });
+
+  test('shadow (phase 3): accepted with OTTIS_OPENWA_URL on the ottis database; refused on ottis_test and without the URL', () => {
+    const shadow = { OTTIS_OPENWA_MODE: 'shadow', OTTIS_OPENWA_URL: 'http://openwa:2785/' };
+    assert.deepEqual({ ...cfg(shadow) }, { mode: 'shadow', url: 'http://openwa:2785', session: 'ottis' });
+    assert.deepEqual({ ...cfg({ ...shadow, OTTIS_TOOLS_DB: 'ottis' }) }, { mode: 'shadow', url: 'http://openwa:2785', session: 'ottis' });
+    assert.equal(cfg({ OTTIS_OPENWA_URL: shadow.OTTIS_OPENWA_URL }, { OTTIS_OPENWA_MODE: 'shadow' }).mode, 'shadow', 'the mode from .env too');
+    assert.throws(() => cfg({ ...shadow, OTTIS_TOOLS_DB: 'ottis_test' }), (err) => err instanceof ConfigError && /OTTIS_OPENWA_MODE=shadow runs only on the ottis database, never ottis_test/.test(err.message));
+    assert.throws(() => cfg({ OTTIS_OPENWA_MODE: 'shadow' }), (err) => err instanceof ConfigError && /OTTIS_OPENWA_URL must be set in shadow mode/.test(err.message));
+    assert.throws(() => cfg({ OTTIS_OPENWA_MODE: 'shadow', OTTIS_OPENWA_FAKE_URL: 'http://127.0.0.1:4799' }), /OTTIS_OPENWA_URL must be set/, "the fake's URL is not OpenWA's");
+    assert.ok(Object.isFrozen(cfg(shadow)));
   });
 
   test("OpenWA's key: the secret first, then .env; printable, 16 characters or more; read each time, never echoed", () => {

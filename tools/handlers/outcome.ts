@@ -2,13 +2,14 @@
 // retried: 30 s after an `unknown` attempt this sweep reads the chat's history ONCE for a matching message
 // (the exact body's hash). Found: marked sent; else it stays not sent and tools.send-unknown is raised.
 // Each attempt is an entry of the action's `sends` (or of a notice's attempts); the action's status follows
-// them: sent if any went out, else unknown if any may have, else failed. The sweep writes the action
-// directly and never touches the stored result a repeat gets.
+// them: sent if any went out, else unknown if any may have, else drafted if any was (shadow mode), else failed.
+// A drafted attempt is never checked. In shadow mode, and on an action made in shadow (shadow.ts) in any mode, the
+// sweep reads nothing: an open attempt is closed as drafted, with no alert. The sweep writes the action directly and never touches the stored result a repeat gets.
 import type { Db } from 'mongodb';
 import type { RaiseAlert } from '../alerts.ts';
 import type { ToolErrorCode } from '../errors.ts';
 import { ACTIONS, EVENTS } from '../events/model.ts';
-import type { OpenWa, SendFailCode, SendResult, WaMessage } from '../openwa/types.ts';
+import type { OpenWa, OpenWaMode, SendFailCode, SendResult, WaMessage } from '../openwa/types.ts';
 import { bodyHash } from './content.ts';
 import { primaryWaId } from './facts.ts';
 import type { SendDirectory } from './facts.ts';
@@ -45,7 +46,8 @@ export interface SendEntry {
   mime?: string;
   name?: string;
   at: Date;
-  status: 'sending' | 'sent' | 'failed' | 'unknown';
+    /** drafted: shadow mode, never sent and without a key. */
+  status: 'sending' | 'sent' | 'failed' | 'unknown' | 'drafted';
   key?: string;
   code?: string;
   checked?: boolean;
@@ -56,8 +58,8 @@ export interface Notice {
   kind: 'confirm' | 'notify' | 'question';
     /** kind question: the question the copies carry. */
   questionId?: string;
-    /** sending, sent, unknown, failed: its attempts; posted: the talk thread; skipped, refused: not sent. */
-  status: 'sending' | 'sent' | 'unknown' | 'failed' | 'posted' | 'skipped' | 'refused';
+    /** sending, sent, unknown, failed, drafted: its attempts; posted: the talk thread; skipped, refused: not sent. */
+  status: 'sending' | 'sent' | 'unknown' | 'failed' | 'drafted' | 'posted' | 'skipped' | 'refused';
     /** The rule that decided it, when it was decided. */
   ruleId?: string;
   sends?: SendEntry[];
@@ -93,21 +95,23 @@ export function failureOf(code: SendFailCode): { code: ToolErrorCode; message: s
 export function settleEntry(entry: SendEntry, r: SendResult): SendEntry {
   if (r.status === 'sent') return { ...entry, status: 'sent', key: r.key };
   if (r.status === 'failed') return { ...entry, status: 'failed', code: r.code };
+  if (r.status === 'drafted') return { ...entry, status: 'drafted' };
   return { ...entry, status: 'unknown' };
 }
 
 export interface Overall {
-  status: 'sent' | 'unknown' | 'failed';
+  status: 'sent' | 'unknown' | 'drafted' | 'failed';
   keys: string[];
   /** The first failure's code, when nothing went out or may have. */
   code: SendFailCode | null;
 }
 
-/** The action's status from its attempts: sent if any went out, else unknown if any may have, else failed. */
+/** The action's status from its attempts: sent if any went out, else unknown if any may have, else drafted if any was, else failed. */
 export function overallOf(sends: readonly SendEntry[]): Overall {
   const keys = sends.filter((s) => s.status === 'sent' && typeof s.key === 'string').map((s) => s.key as string);
   if (keys.length) return { status: 'sent', keys, code: null };
   if (sends.some((s) => s.status === 'unknown' || s.status === 'sending')) return { status: 'unknown', keys, code: null };
+  if (sends.some((s) => s.status === 'drafted')) return { status: 'drafted', keys, code: null };
   const first = sends.find((s) => s.status === 'failed');
   return { status: 'failed', keys, code: (first?.code as SendFailCode | undefined) ?? 'unavailable' };
 }
@@ -117,6 +121,8 @@ export function overallOf(sends: readonly SendEntry[]): Overall {
 export interface SweepDeps {
   db: () => Db;
   openwa: OpenWa;
+  /** OTTIS_OPENWA_MODE: in shadow nothing is read and an open attempt is closed as drafted. */
+  mode: OpenWaMode;
   raise: RaiseAlert;
     /** The live directory, or null before the first load. */
   directory: () => unknown;
@@ -139,6 +145,7 @@ interface DueAction {
   sends?: SendEntry[];
   notices?: Notice[];
   sentAt?: unknown;
+  shadow?: unknown;
 }
 
 /** The WhatsApp chat an attempt went to: a directory chat's, or the ref's under the action's event. */
@@ -162,11 +169,16 @@ export function createSendSweep(deps: SweepDeps): SendSweep {
   let logged = false;
 
     /** The open attempts of one list, each looked up once: found, not found, or unread. */
-  async function resolve(db: Db, dir: SendDirectory | null, eventId: string, entries: readonly SendEntry[]): Promise<{ entries: SendEntry[]; unresolved: number }> {
+  async function resolve(db: Db, dir: SendDirectory | null, doc: DueAction, entries: readonly SendEntry[]): Promise<{ entries: SendEntry[]; unresolved: number }> {
     const out = entries.map((s) => ({ ...s }));
+    const eventId = doc.eventId;
     let unresolved = 0;
     for (const [i, s] of out.entries()) {
       if (!isOpen(s)) continue;
+      if (deps.mode === 'shadow' || doc.shadow === true) {
+        out[i] = { ...s, status: 'drafted', checked: true };
+        continue;
+      }
       let found: string | null = null;
       let read = false;
       let maybe = false;
@@ -202,7 +214,7 @@ export function createSendSweep(deps: SweepDeps): SendSweep {
     let unresolved = 0;
     const sends = Array.isArray(doc.sends) ? doc.sends : [];
     if (sends.some(isOpen)) {
-      const r = await resolve(db, dir, doc.eventId, sends);
+      const r = await resolve(db, dir, doc, sends);
       unresolved += r.unresolved;
       const o = overallOf(r.entries);
       const firstSent = r.entries.find((s) => s.status === 'sent');
@@ -220,7 +232,7 @@ export function createSendSweep(deps: SweepDeps): SendSweep {
           notices.push(n);
           continue;
         }
-        const r = await resolve(db, dir, doc.eventId, n.sends ?? []);
+        const r = await resolve(db, dir, doc, n.sends ?? []);
         unresolved += r.unresolved;
         notices.push({ ...n, sends: r.entries, status: overallOf(r.entries).status });
       }
@@ -235,7 +247,7 @@ export function createSendSweep(deps: SweepDeps): SendSweep {
     const at = now();
     const due = (await db
       .collection(ACTIONS)
-      .find({ checkAt: { $lte: at }, $or: [{ 'sends.status': { $in: OPEN } }, { 'notices.sends.status': { $in: OPEN } }] }, { projection: { _id: 1, eventId: 1, tool: 1, checkAt: 1, sends: 1, notices: 1, sentAt: 1 } })
+      .find({ checkAt: { $lte: at }, $or: [{ 'sends.status': { $in: OPEN } }, { 'notices.sends.status': { $in: OPEN } }] }, { projection: { _id: 1, eventId: 1, tool: 1, checkAt: 1, sends: 1, notices: 1, sentAt: 1, shadow: 1 } })
       .limit(SWEEP_BATCH)
       .toArray()) as unknown as DueAction[];
     let checked = 0;

@@ -72,7 +72,7 @@ describe('events on ottis_test (B6)', { skip: SKIP }, () => {
   const ev = (id) => events().findOne({ _id: id });
   const audits = (type) => adb.collection('ottistools_audit').find({ type }).sort({ _id: 1 }).toArray();
   /** A standalone intake on ottis_test, with the test service's seal key. */
-  const intakeWith = (over = {}) => createIntake({ db: () => adb, policy: app.policy, audit: auditWriter(() => adb), sealKey: () => SEAL_KEY, now: () => clock, ...over });
+  const intakeWith = (over = {}) => createIntake({ db: () => adb, policy: app.policy, audit: auditWriter(() => adb), sealKey: () => SEAL_KEY, now: () => clock, mode: 'fake', ...over });
   let n = 0;
   const newId = () => `evt:20261209-${String(++n).padStart(4, 'q')}${Math.random().toString(36).slice(2, 8).padEnd(6, 'z')}`;
 
@@ -83,7 +83,7 @@ describe('events on ottis_test (B6)', { skip: SKIP }, () => {
     const policy = createPolicyHolder({ db: dbFn, raise, now: () => clock });
     await policy.start();
     assert.equal(policy.state().ok, true, 'the fixture policy loads');
-    const evs = createEvents({ db: dbFn, policy, raise, audit, hashKey: () => HASH_KEY, now: () => clock });
+    const evs = createEvents({ db: dbFn, policy, raise, audit, hashKey: () => HASH_KEY, now: () => clock, mode: 'fake' });
     const gate = createTokenGate({ db: dbFn, audit, raise, now: () => clock.getTime() });
     const runs = { get_history: 0, send_message: 0, no_action: 0 };
     const seen = [];

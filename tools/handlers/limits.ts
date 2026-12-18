@@ -17,8 +17,8 @@ export const GLOBAL_MAX = 40;
 
 /** Statuses of actions that never sent anything: they count for nothing. */
 const NEVER_SENT = ['claimed', 'done', 'refused', 'failed'];
-/** Statuses that count toward a rate. */
-export const RATE_STATUSES = ['checking', 'sending', 'sent', 'unknown', 'posted', 'delivered'];
+/** Statuses that count toward a rate (drafted: shadow mode counts as live would). */
+export const RATE_STATUSES = ['checking', 'sending', 'sent', 'unknown', 'drafted', 'posted', 'delivered'];
 
 /** The action being checked: its _id and the time it was put to the limits. */
 export interface Me {

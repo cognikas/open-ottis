@@ -67,10 +67,10 @@ describe('the session API on ottis_test, as ottis_tools (B10)', { skip: SKIP }, 
     const wa = createFakeWhatsApp({ now: () => clock.getTime() });
     for (const c of policy.state().snapshot.directory.chats) for (const w of c.waIds) wa.addChat(w, c.name);
     const openwa = createFakeOpenWa(wa);
-    const asks = createAsks({ db: dbFn, openwa, raise, audit, policy, hashKey: () => HASH_KEY, now: () => clock, mediaDir });
-    const evs = createEvents({ db: dbFn, policy, raise, audit, hashKey: () => HASH_KEY, now: () => clock, matchQuestion: asks.matchQuestion });
+    const asks = createAsks({ db: dbFn, openwa, mode: 'fake', raise, audit, policy, hashKey: () => HASH_KEY, now: () => clock, mediaDir });
+    const evs = createEvents({ db: dbFn, policy, raise, audit, hashKey: () => HASH_KEY, now: () => clock, matchQuestion: asks.matchQuestion, mode: 'fake' });
     const gate = createTokenGate({ db: dbFn, audit, raise, now: () => clock.getTime() });
-    const api = createSessionApi({ db: dbFn, openwa, policy, audit, raise, hashKey: () => HASH_KEY, onAsk: asks.onAsk, recheck: (a, need) => gate.check(a, need, { count: false }), mediaDir, now: () => clock, pollMs: 20 });
+    const api = createSessionApi({ db: dbFn, openwa, mode: 'fake', policy, audit, raise, hashKey: () => HASH_KEY, onAsk: asks.onAsk, recheck: (a, need) => gate.check(a, need, { count: false }), mediaDir, now: () => clock, pollMs: 20 });
     const toolsApp = createToolsApp({ hosts: HOSTS, db: dbFn, policy, gate, audit, raise, hashKey: () => HASH_KEY, openwa, events: evs.hooks, routes: [...evs.routes, ...api.routes], now: () => clock });
     const server = createServer(toolsApp.handle);
     await new Promise((r) => server.listen(0, '127.0.0.1', r));

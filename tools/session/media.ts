@@ -51,6 +51,8 @@ export interface MediaDoc {
   eventId?: string;
   /** When the file was deleted before its record expired. */
   gone?: Date;
+  /** Shadow mode: the upload of a drafted post, kept for review until its 14 days (keepDraft). */
+  draft?: true;
 }
 
 /** Where the store lives: the database and the directory (MEDIA_DIR in the service; a temporary one in tests). */
@@ -205,6 +207,33 @@ export async function forgetUpload(s: MediaStore, id: string, now: Date): Promis
   }
 }
 
+/** Kept drafts' files hold at most this in all (shadow mode). */
+export const DRAFT_KEEP_MAX_BYTES = 256 * 1024 * 1024;
+
+/**
+ * Shadow mode: keeps a drafted post's upload for review; the upload sweep and the waiting cap pass it by, and it goes
+ * with its 14 days. One that would take the kept drafts past DRAFT_KEEP_MAX_BYTES is deleted as any other. True when
+ * kept. Never throws.
+ */
+export async function keepDraft(s: MediaStore, id: string, now: Date): Promise<boolean> {
+  try {
+    const media = s.db.collection<MediaDoc>(MEDIA);
+    const doc = await media.findOne({ _id: id, kind: 'upload', gone: { $exists: false } } as never, { projection: { size: 1 } });
+    if (!doc) return false;
+    let kept = 0;
+    for (const d of await media.find({ kind: 'upload', draft: true, gone: { $exists: false } } as never, { projection: { size: 1 } }).toArray()) kept += d.size;
+    if (kept + doc.size > DRAFT_KEEP_MAX_BYTES) {
+      await forgetUpload(s, id, now);
+      return false;
+    }
+    const r = await media.updateOne({ _id: id, kind: 'upload', gone: { $exists: false } } as never, { $set: { draft: true } });
+    return r.modifiedCount === 1;
+  } catch {
+    console.error('ottis-tools: a drafted upload could not be marked; the sweep deletes it');
+    return false;
+  }
+}
+
 /** Deletes and marks gone the uploads whose post no longer needs them (stopped waiting, not there, or `claimed` an hour on after a crash); one whose post still waits is kept whatever its age. How many; throws what the database threw. */
 export async function sweepUploads(s: MediaStore, now: Date): Promise<number> {
   const media = s.db.collection<MediaDoc>(MEDIA);
@@ -212,7 +241,7 @@ export async function sweepUploads(s: MediaStore, now: Date): Promise<number> {
   // In pages by id, so uploads still needed at the front never hide the ones after them.
   for (let after: string | null = null; ; ) {
     const live: Pick<MediaDoc, '_id' | 'eventId' | 'at'>[] = await media
-      .find({ kind: 'upload', gone: { $exists: false }, ...(after !== null ? { _id: { $gt: after } } : {}) } as never, { projection: { _id: 1, eventId: 1, at: 1 } })
+      .find({ kind: 'upload', gone: { $exists: false }, draft: { $exists: false }, ...(after !== null ? { _id: { $gt: after } } : {}) } as never, { projection: { _id: 1, eventId: 1, at: 1 } })
       .sort({ _id: 1 })
       .limit(UPLOAD_BATCH)
       .toArray();

@@ -138,6 +138,8 @@ function test(vs, cond) {
         return !vs.some((v) => arg.some((a) => same(v, a)));
       case '$ne':
         return !vs.some((v) => same(v, arg));
+      case '$not':
+        return !test(vs, arg);
       case '$exists':
         return arg ? defined.length > 0 : defined.length === 0;
       case '$gte':
@@ -268,8 +270,8 @@ export function memDb() {
 export const NOW = new Date('2026-12-09T15:00:30.000Z');
 const KEY = /_([0-9A-F]{12,40})(?:_|$)/;
 
-/** The tools' send harness on the in-memory db and the in-process fake WhatsApp. */
-export function sendEnv({ docs = sendPolicyDocs(), onAsk, running = true, wrapOpenwa, mediaDir } = {}) {
+/** The tools' send harness on the in-memory db and the in-process fake WhatsApp. `mode`: the OpenWA mode (shadow stamps new work). */
+export function sendEnv({ docs = sendPolicyDocs(), onAsk, running = true, wrapOpenwa, mediaDir, mode = 'fake' } = {}) {
   const dir = buildDirectory(docs);
   const ruleset = { version: 'send-fixture', rules: docs.rules };
   const mem = memDb();
@@ -287,7 +289,7 @@ export function sendEnv({ docs = sendPolicyDocs(), onAsk, running = true, wrapOp
   const carlosUser = new ObjectId();
   mem.docs('betterauth_user').push({ _id: carlosUser, role: 'superadmin', twoFactorEnabled: true, banned: false, ottisCarlos: true });
   // mediaDir: the media store (a temporary directory), for relays of media to a session.
-  const deps = { db: () => mem.db, openwa, raise, now: () => clock.now, ...(onAsk ? { onAsk } : {}), ...(mediaDir ? { mediaDir } : {}) };
+  const deps = { db: () => mem.db, openwa, raise, now: () => clock.now, ...(onAsk ? { onAsk } : {}), ...(mediaDir ? { mediaDir } : {}), mode };
   const handlers = sendHandlers(deps);
   let n = 0;
 
@@ -344,10 +346,10 @@ export function sendEnv({ docs = sendPolicyDocs(), onAsk, running = true, wrapOp
   }
 
   let t = 0;
-  /** Calls a send handler as tools/call.ts would: a claim first, then the handler. */
+  /** Calls a send handler as tools/call.ts would: a claim first (stamped in shadow, as claimCall), then the handler. */
   async function call(tool, input, ev, { toolUseId = `toolu_fake${++t}`, now = clock.now } = {}) {
     const claim = { eventId: ev.id, toolUseId };
-    mem.docs('ottistools_actions').push({ _id: new ObjectId(), eventId: ev.id, toolUseId, tool, status: 'claimed', at: now, claim: { by: 'fake-token-1', state: 'running' } });
+    mem.docs('ottistools_actions').push({ _id: new ObjectId(), eventId: ev.id, toolUseId, tool, status: 'claimed', at: now, claim: { by: 'fake-token-1', state: 'running' }, ...(mode === 'shadow' ? { shadow: true } : {}) });
     const ctx = {
       tool,
       input,

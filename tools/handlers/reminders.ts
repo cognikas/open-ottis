@@ -1,7 +1,8 @@
 // set_reminder and cancel_reminder (docs/phase-2b.md §5.6 rows 10 and 11, §10). No engine request: a reminder
 // becomes an event later (tools/scheduler.ts). One scheduled reminder per chat and topic (same topic replaces
 // in place); at most 3 per chat and 20 in all; a due time in quiet hours moves to the next 08:00 local and
-// must be ahead, within 30 days. The model gets the rem: id and due time only.
+// must be ahead, within 30 days. The model gets the rem: id and due time only. A reminder set in shadow mode is
+// stamped (shadow.ts); a replacement takes the stamp of the mode it is set in.
 import { randomBytes } from 'node:crypto';
 import list from 'ottis/db/tools-collections.json' with { type: 'json' };
 import type { HandlerContext, HandlerOutcome, ToolHandlers } from '../call.ts';
@@ -13,6 +14,7 @@ import type { SendDirectory } from './facts.ts';
 import { eventChat, isExcludedChat } from './ids.ts';
 import type { HandlerDeps } from './index.ts';
 import { fold } from './pending.ts';
+import { shadowStamp } from './shadow.ts';
 
 export const REMINDERS: string = list.tools.reminders;
 /** A due time at most this far ahead. */
@@ -80,6 +82,7 @@ async function setReminder(deps: HandlerDeps, ctx: HandlerContext): Promise<Hand
   const note = String(ctx.input.note);
   const setUnder = { eventId: ctx.event.id, addressed: ctx.event.doc.addressed === true };
   const keep = { dueAt, note, setUnder, expiresAt: new Date(dueAt.getTime() + STALE_MS + KEEP_MS) };
+  const stamp = shadowStamp(deps.mode);
   const reminders = deps.db().collection<Record<string, unknown>>(REMINDERS);
   const done = (id: unknown): HandlerOutcome => ({ result: toolOk({ status: 'set', reminder_id: id, due_at: dueAt.toISOString(), moved }), audit });
 
@@ -87,7 +90,7 @@ async function setReminder(deps: HandlerDeps, ctx: HandlerContext): Promise<Hand
   const replace = async (): Promise<unknown> => {
     const old = await reminders.findOne({ chatId, topic, status: 'scheduled' } as never);
     if (!old) return null;
-    const r = await reminders.updateOne({ _id: old._id, status: 'scheduled' } as never, { $set: keep } as never);
+    const r = await reminders.updateOne({ _id: old._id, status: 'scheduled' } as never, (stamp.shadow ? { $set: { ...keep, ...stamp } } : { $set: keep, $unset: { shadow: '' } }) as never);
     return r.modifiedCount === 1 ? old._id : null;
   };
   const replaced = await replace();
@@ -99,7 +102,7 @@ async function setReminder(deps: HandlerDeps, ctx: HandlerContext): Promise<Hand
   if ((await reminders.countDocuments({ status: 'scheduled' } as never)) >= MAX_TOTAL) {
     return { result: toolError('cap-reached', 'There are already 20 scheduled reminders; nothing was done.'), audit };
   }
-  const doc = { _id: newId(), chatId, topic, status: 'scheduled', ...keep };
+  const doc = { _id: newId(), chatId, topic, status: 'scheduled', ...keep, ...stamp };
   try {
     await reminders.insertOne(doc as never);
   } catch (err) {

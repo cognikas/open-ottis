@@ -39,10 +39,10 @@ export function stubBox(script) {
 /** The user turn of a box call. */
 export const userText = (input) => input.messages.map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content))).join('\n');
 
-/** The summaries on the send harness: `s.run(tool, input, event)` as tools/call.ts would call the handler. */
-export function briefEnv({ box, docs, ...opts } = {}) {
-  const s = sendEnv({ docs: docs ?? sendPolicyDocs(), ...opts });
-  const deps = { db: () => s.db, openwa: s.openwa, raise: async () => true, now: () => s.clock.now, ...(box ? { box } : {}) };
+/** The summaries on the send harness: `s.run(tool, input, event)` as tools/call.ts would call the handler. `mode`: the OpenWA mode. */
+export function briefEnv({ box, docs, mode = 'fake', ...opts } = {}) {
+  const s = sendEnv({ docs: docs ?? sendPolicyDocs(), mode, ...opts });
+  const deps = { db: () => s.db, openwa: s.openwa, raise: async () => true, now: () => s.clock.now, mode, ...(box ? { box } : {}) };
   const handlers = summaryHandlers(deps);
   const policy = { ruleset: s.ruleset, directory: s.dir };
   let t = 0;

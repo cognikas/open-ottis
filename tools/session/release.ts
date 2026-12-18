@@ -1,12 +1,14 @@
 // Relays held because their session was offline (rule:relay.session-offline), released when it reads its inbox (docs/phase-2b.md §6.1): after a read has answered they are decided again (redecide, mode original, audited as action.redecided by release).
 // At most RELEASES_PER_READ a read, oldest first, within the session's per-recipient window (limits.ts); one pass per session at a time; with the Stop switch off nothing is decided. Other holds with no end time are never released automatically.
 import type { Db } from 'mongodb';
+import { auditOutcome } from '../audit.ts';
 import type { AuditWriter } from '../audit.ts';
 import { ACTIONS } from '../events/model.ts';
 import type { Directory } from '../events/model.ts';
 import type { SealKey } from '../events/seal.ts';
 import { RATE_STATUSES, TARGET_MAX, TARGET_WINDOW_MS } from '../handlers/limits.ts';
 import { knownEventOf } from '../handlers/match.ts';
+import { notShadowWork } from '../handlers/shadow.ts';
 import { NOT_WAITING_MESSAGE, redecide } from '../handlers/send.ts';
 import type { SendDeps } from '../handlers/send.ts';
 import type { PolicyHolder } from '../policy.ts';
@@ -43,8 +45,9 @@ export function createInboxRelease(deps: InboxReleaseDeps) {
     const recent = await actions.countDocuments({ chatId: sessionId, limitAt: { $gte: new Date(at.getTime() - TARGET_WINDOW_MS) }, status: { $in: RATE_STATUSES } } as never);
     const room = Math.min(RELEASES_PER_READ, TARGET_MAX - recent);
     if (room <= 0) return 0;
+    // Outside shadow mode, one held in shadow is never released (the scheduler expires it).
     const held = await actions
-      .find({ status: 'held', tool: 'relay', ruleId: OFFLINE_RULE, chatId: sessionId, 'proposed.to.kind': 'session', 'proposed.to.id': sessionId } as never, { projection: { eventId: 1, toolUseId: 1 } })
+      .find({ status: 'held', tool: 'relay', ruleId: OFFLINE_RULE, chatId: sessionId, 'proposed.to.kind': 'session', 'proposed.to.id': sessionId, ...notShadowWork(deps.send.mode) } as never, { projection: { eventId: 1, toolUseId: 1 } })
       .sort({ at: 1 })
       .limit(room)
       .toArray();
@@ -69,7 +72,7 @@ export function createInboxRelease(deps: InboxReleaseDeps) {
             actor: res.audit?.actor ?? null,
             verdict: res.audit?.verdict ?? null,
             ruleId: res.audit?.ruleId ?? null,
-            outcome: r.is_error ? 'error' : 'ok',
+            outcome: auditOutcome(r, res.audit),
             error: r.is_error ? r.content.error : null,
             targetChatId: res.audit?.targetChatId ?? null,
             messageIds: res.audit?.messageIds ?? [],

@@ -11,7 +11,8 @@
 // For handlers: ctx.event is a KnownEvent (tools/events/model.ts). Act and end calls hold a claim (a row in
 // ottistools_actions, inserted before the handler runs); a handler stores its fields with updateClaim before it
 // sends, and never writes `result` (runCall settles it). A send that went out sets status 'sent', chatId, sentKeys
-// and sentAt on the claim; intake reads exactly these. Reads are counted, not claimed (addSeen, isSeen).
+// and sentAt on the claim; intake reads exactly these. A drafted one (shadow mode) sets status 'drafted' and no keys.
+// Reads are counted, not claimed (addSeen, isSeen).
 // Events the tools insert go through insertToolEvent, sealed. A handler that throws after it may have acted gets
 // `unavailable`, kept on the claim (docs/phase-2b.md §5.2).
 import type { RaiseAlert } from './alerts.ts';
@@ -46,8 +47,8 @@ export interface AuditActor {
 
 export type EventCheck =
   | { ok: true; event: KnownEvent; actor?: AuditActor }
-  /** A repeated (event_id, tool_use_id): its first result, returned as is (no cap counted). */
-  | { ok: true; replay: ToolResult; actor?: AuditActor }
+  /** A repeated (event_id, tool_use_id): its first result, returned as is (no cap counted); `drafted` when that was a draft. */
+  | { ok: true; replay: ToolResult; actor?: AuditActor; drafted?: boolean }
   | { ok: false; code: ToolErrorCode; message?: string };
 
 /** Step 2 of 5.2. */
@@ -56,8 +57,8 @@ export interface EventHooks {
   check(input: EventCheckInput): Promise<EventCheck>;
   /** An input that failed the schema under a known event. A result replaces `invalid-input`. */
   inputError?(input: EventCheckInput & { event: KnownEvent }): Promise<ToolResult | null>;
-  /** The result a call that passed the event step ended with (never a replay or a broken envelope), kept on its claim. A failure is logged, not answered. */
-  settle?(input: EventCheckInput & { event: KnownEvent }, result: ToolResult): Promise<void>;
+  /** The result a call that passed the event step ended with (never a replay or a broken envelope), kept on its claim with `drafted`. A failure is logged, not answered. */
+  settle?(input: EventCheckInput & { event: KnownEvent }, result: ToolResult, drafted: boolean): Promise<void>;
 }
 
 /** Without the event hooks: no event is known, so every call is `no-event`. */
@@ -85,6 +86,8 @@ export interface HandlerAudit {
   obligations?: string[];
   targetChatId?: string | null;
   messageIds?: string[];
+  /** Shadow mode: the call's own send was drafted, not sent (its audit outcome is `drafted`). */
+  drafted?: boolean;
 }
 
 export interface HandlerOutcome {
@@ -178,6 +181,7 @@ export const STEPS: readonly (readonly [Exclude<CallStep, 'token'>, Step])[] = O
       if ('replay' in r) {
         ctx.replay = true;
         ctx.actor = r.actor ?? null;
+        if (r.drafted) ctx.audit = { drafted: true };
         return { end: { status: 200, body: r.replay }, error: null };
       }
       ctx.event = r.event;
@@ -249,7 +253,7 @@ export async function runCall(deps: CallDeps, caller: ToolsCaller, body: unknown
   // The result goes on the call's claim, so a repeat gets this very answer back.
   if (ctx.event && deps.events.settle && end.end.status === 200) {
     try {
-      await deps.events.settle({ ...eventInput(ctx), event: ctx.event }, end.end.body);
+      await deps.events.settle({ ...eventInput(ctx), event: ctx.event }, end.end.body, ctx.audit.drafted === true);
     } catch (err) {
       console.error(`ottis-tools: the call's result could not be kept (${err instanceof Error ? err.name : 'unknown'}); a repeat is told it is still running`);
     }
@@ -271,7 +275,8 @@ export async function runCall(deps: CallDeps, caller: ToolsCaller, body: unknown
     verdict: ctx.audit.verdict ?? null,
     ruleId: ctx.audit.ruleId ?? null,
     obligations: ctx.audit.obligations ?? [],
-    outcome: end.error ? 'error' : 'ok',
+    // auditOutcome's rule (audit.ts), read from end.error: a bad request's end carries no tool result.
+    outcome: end.error ? 'error' : ctx.audit.drafted ? 'drafted' : 'ok',
     error: end.error,
     step,
     replay: ctx.replay,

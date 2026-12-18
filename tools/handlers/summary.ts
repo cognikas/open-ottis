@@ -17,7 +17,7 @@ import type { RuleDoc } from '../events/model.ts';
 import { wakeRequest } from 'ottis/rules';
 import { safeName, UNKNOWN_CHAT, hiddenAuthor, senderName } from '../names.ts';
 import { HISTORY_WINDOW, MAX_CHATS, MAX_TEXT } from '../openwa/types.ts';
-import type { WaMessage } from '../openwa/types.ts';
+import type { OpenWaMode, WaMessage } from '../openwa/types.ts';
 import { CUT_MARK, CONDENSE_OVER, FALLBACK_CHARS, MAX_CALLS_BRIEF, MAX_CALLS_CATCH_UP, condenseGroup, cutAt, findCommitments, newRun } from './condense.ts';
 import type { BoxRun, CommitmentSource } from './condense.ts';
 import { isCarlosChat } from './guard.ts';
@@ -28,6 +28,7 @@ import { shownText, textOf } from './read.ts';
 import { hasSecrets } from './content.ts';
 import { messageCarlos, noticeCarlos, replyCarlos } from './send.ts';
 import type { SendDeps } from './send.ts';
+import { notShadowWork } from './shadow.ts';
 import type { SendChat, SendDirectory } from './facts.ts';
 
 const PENDING: string = list.tools.pending;
@@ -64,7 +65,7 @@ const CUT_SECTIONS = '[…cut: 000 sections left out]';
 const BRIEF_ENGLISH = 'Here is your brief for the day, with what is new.';
 const REPLY_TEMPLATE = '{text}';
 
-const done = (result: HandlerOutcome['result']): HandlerOutcome => ({ result });
+const done = (result: HandlerOutcome['result'], audit?: HandlerOutcome['audit']): HandlerOutcome => (audit ? { result, audit } : { result });
 
 export function summaryHandlers(deps: HandlerDeps): ToolHandlers {
   return {
@@ -377,6 +378,8 @@ interface Delivered {
   state: 'all' | 'partial' | 'none' | 'unknown';
   /** Parts that went out. */
   sent: number;
+    /** Shadow mode: every part that went was drafted. */
+  drafted: boolean;
     /** The rule that stopped a part, when one did. */
   rule: string | null;
 }
@@ -385,10 +388,11 @@ interface Delivered {
 async function deliver(deps: HandlerDeps, ctx: HandlerContext, texts: string[]): Promise<Delivered> {
   const claim = ctx.event.claim;
   const policy = ctx.policy;
-  if (!claim || !policy) return { state: 'none', sent: 0, rule: null };
-  const base: SendDeps = { db: deps.db, openwa: deps.openwa, raise: deps.raise, ...(deps.now ? { now: deps.now } : {}) };
+  if (!claim || !policy) return { state: 'none', sent: 0, rule: null, drafted: false };
+  const base: SendDeps = { db: deps.db, openwa: deps.openwa, mode: deps.mode, raise: deps.raise, ...(deps.now ? { now: deps.now } : {}) };
   const doc = ctx.event.doc;
   let sent = 0;
+  let drafts = 0;
   for (const text of texts) {
     let status: string;
     let rule: string | null = null;
@@ -402,11 +406,13 @@ async function deliver(deps: HandlerDeps, ctx: HandlerContext, texts: string[]):
     } catch {
       status = 'failed';
     }
-    if (status === 'unknown') return { state: 'unknown', sent, rule };
-    if (status !== 'sent' && status !== 'posted') return { state: sent > 0 ? 'partial' : 'none', sent, rule };
+    if (status === 'unknown') return { state: 'unknown', sent, rule, drafted: false };
+    // Partly delivered: drafted when every part that went was a draft.
+    if (status !== 'sent' && status !== 'drafted' && status !== 'posted') return { state: sent > 0 ? 'partial' : 'none', sent, rule, drafted: sent > 0 && drafts === sent };
     sent += 1;
+    if (status === 'drafted') drafts += 1;
   }
-  return { state: 'all', sent, rule: null };
+  return { state: 'all', sent, rule: null, drafted: sent > 0 && drafts === sent };
 }
 
 interface Counts {
@@ -459,10 +465,10 @@ async function sendPieces(deps: HandlerDeps, ctx: HandlerContext, dir: SendDirec
   if (d.state !== 'none') await keepReceipt(deps, ctx, counts, calls);
   else await releaseSlot(deps, ctx);
   if (d.state !== 'all' && d.rule === SECRETS_RULE && ctx.policy && ctx.event.claim) {
-    const base: SendDeps = { db: deps.db, openwa: deps.openwa, raise: deps.raise, ...(deps.now ? { now: deps.now } : {}) };
+    const base: SendDeps = { db: deps.db, openwa: deps.openwa, mode: deps.mode, raise: deps.raise, ...(deps.now ? { now: deps.now } : {}) };
     await noticeCarlos(base, { action: ctx.event.claim, policy: ctx.policy, now: ctx.now, template: 'Your {what} could not be delivered in full because part of it looked like a code or a secret. {rest}', vars: { what, rest: d.state === 'none' ? 'None of it was sent.' : `Part ${d.sent + 1} of ${split.texts.length} stopped; the earlier parts were sent.` } }).catch(() => undefined);
   }
-  return done(receipt(d, counts));
+  return done(receipt(d, counts), d.drafted ? { drafted: true } : undefined);
 }
 
 /** The run's clock: the handlers' own (tests), else the system's. */
@@ -573,8 +579,9 @@ function excludedItem(dir: SendDirectory, chatId: unknown, personId: unknown): b
 
 const shownSafe = (dir: Directory, s: string): string => foldBreaks(maskSecret(shownText(dir, s)));
 
-async function pendingLines(db: Db, dir: SendDirectory, now: Date): Promise<string[]> {
-  const items = (await db.collection<Record<string, unknown>>(PENDING).find({ status: 'open' } as never).sort({ at: 1 }).limit(MAX_PENDING * 3 + 1).toArray()).filter((p) => !excludedItem(dir, p.chatId, p.personId));
+async function pendingLines(db: Db, dir: SendDirectory, now: Date, mode: OpenWaMode): Promise<string[]> {
+  // Outside shadow mode, items added in shadow are left out: their summaries were written there.
+  const items = (await db.collection<Record<string, unknown>>(PENDING).find({ status: 'open', ...notShadowWork(mode) } as never).sort({ at: 1 }).limit(MAX_PENDING * 3 + 1).toArray()).filter((p) => !excludedItem(dir, p.chatId, p.personId));
   const lines = items.slice(0, MAX_PENDING).map((p) => {
     const chat = typeof p.chatId === 'string' ? chatName(dir.chat(p.chatId)) : UNKNOWN_CHAT;
     const reasons = Array.isArray(p.reasons) ? (p.reasons as unknown[]).filter((r): r is string => typeof r === 'string') : [];
@@ -587,8 +594,9 @@ async function pendingLines(db: Db, dir: SendDirectory, now: Date): Promise<stri
   return lines;
 }
 
-async function reminderLines(db: Db, dir: SendDirectory, before: Date, tz: string): Promise<string[]> {
-  const items = (await db.collection<Record<string, unknown>>(REMINDERS).find({ status: 'scheduled', dueAt: { $lt: before } } as never).sort({ dueAt: 1 }).limit(MAX_REMINDERS * 3 + 1).toArray()).filter((r) => !excludedItem(dir, r.chatId, null));
+async function reminderLines(db: Db, dir: SendDirectory, before: Date, tz: string, mode: OpenWaMode): Promise<string[]> {
+  // Outside shadow mode, reminders set in shadow are left out (the scheduler expires them).
+  const items = (await db.collection<Record<string, unknown>>(REMINDERS).find({ status: 'scheduled', dueAt: { $lt: before }, ...notShadowWork(mode) } as never).sort({ dueAt: 1 }).limit(MAX_REMINDERS * 3 + 1).toArray()).filter((r) => !excludedItem(dir, r.chatId, null));
   const lines = items.slice(0, MAX_REMINDERS).map((r) => {
     const chat = typeof r.chatId === 'string' ? chatName(dir.chat(r.chatId)) : UNKNOWN_CHAT;
     const due = r.dueAt instanceof Date ? localTime(r.dueAt, tz) : 'no time';
@@ -624,8 +632,8 @@ async function brief(deps: HandlerDeps, ctx: HandlerContext): Promise<HandlerOut
   let pending: string[];
   let reminders: string[];
   try {
-    pending = await pendingLines(db, dir, ctx.now);
-    reminders = await reminderLines(db, dir, new Date(start.getTime() + DAY_MS), tz);
+    pending = await pendingLines(db, dir, ctx.now, deps.mode);
+    reminders = await reminderLines(db, dir, new Date(start.getTime() + DAY_MS), tz, deps.mode);
   } catch {
     return done(toolError('unavailable', 'The pending list could not be read; nothing was delivered.'));
   }

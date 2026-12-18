@@ -2,7 +2,8 @@
 // here. add_pending only under a wa-message from someone other than the owner; the chat and person come from
 // the stored event, never the input; `reason_quote` must be a verbatim substring of that person's message.
 // update_pending: a reason under a wa-message in the item's chat (same quote check); a close only under the
-// owner's events. Both at once is refused. Results carry our ids only (pend:...).
+// owner's events. Both at once is refused. Results carry our ids only (pend:...). An item added in shadow mode is
+// stamped (shadow.ts); one joined outside shadow with the same summary loses its stamp.
 import { randomBytes } from 'node:crypto';
 import type { Collection } from 'mongodb';
 import list from 'ottis/db/tools-collections.json' with { type: 'json' };
@@ -13,6 +14,7 @@ import { DAY_MS } from '../events/model.ts';
 import type { Directory, KnownDoc } from '../events/model.ts';
 import { asWaRaw } from '../events/raw.ts';
 import type { HandlerDeps } from './index.ts';
+import { shadowBarred, shadowStamp } from './shadow.ts';
 
 export const PENDING: string = list.tools.pending;
 /** A closed item is kept this long (§10). */
@@ -104,15 +106,21 @@ async function addPending(deps: HandlerDeps, ctx: HandlerContext): Promise<Handl
     return { result: toolOk({ status: 'updated', pending_id: item._id }), audit };
   };
 
+    // Added in shadow and joined in another mode: this call wrote the same summary, so the item is this mode's now.
+  const join = async (item: Record<string, unknown>): Promise<HandlerOutcome> => {
+    if (shadowBarred(deps.mode, item)) await items.updateOne({ _id: item._id, status: 'open' } as never, { $unset: { shadow: '' } } as never);
+    return addReason(item);
+  };
+
   const open = await items.findOne(same as never);
-  if (open) return addReason(open);
-  const doc = { _id: newId(), chatId, ...(personId ? { personId } : {}), eventId: event.id, summary, summaryKey, reasons: [quote], status: 'open', at: ctx.now };
+  if (open) return join(open);
+  const doc = { _id: newId(), chatId, ...(personId ? { personId } : {}), eventId: event.id, summary, summaryKey, reasons: [quote], status: 'open', at: ctx.now, ...shadowStamp(deps.mode) };
   try {
     await items.insertOne(doc as never);
   } catch (err) {
     if (!isDup(err)) throw err;
     const again = await items.findOne(same as never);
-    if (again) return addReason(again);
+    if (again) return join(again);
     throw err;
   }
   return { result: toolOk({ status: 'added', pending_id: doc._id }), audit };

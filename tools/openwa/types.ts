@@ -1,6 +1,7 @@
 // The OpenWA adapter's interface (docs/phase-2b.md §11): callers pass and get WhatsApp chat ids and stanza message keys
 // (rules/gate.js messageKey()); the OpenWA message id never leaves the adapter.
-// Sends never throw and are never retried: `sent`; `failed` only when nothing went out; `unknown` when it may have (§5.7).
+// Sends never throw and are never retried: `sent`; `failed` only when nothing went out; `unknown` when it may have (§5.7);
+// `drafted` in shadow mode, where nothing ever goes out (docs/phase-3.md §4).
 // Reads return data or throw an OpenWaError. The checks and normalization are shared by client.ts and fake.ts.
 import { messageKey } from 'ottis/rules';
 import { MSG } from '../defs/index.ts';
@@ -44,12 +45,16 @@ const MAX_NAME = 200;
 const MAX_RECEIVED_FILE_NAME = 255;
 const MAX_MENTIONS = 50;
 
+/** OTTIS_OPENWA_MODE (config.ts). */
+export type OpenWaMode = 'fake' | 'shadow' | 'live';
+
 /** Why nothing went out: the input, a refusal (400, 413, 422), an unknown chat or message (404), rate limiting (429), or it could not be asked (no connection or key, 401, 403, 409). */
 export type SendFailCode = 'invalid-input' | 'rejected' | 'unknown-chat' | 'unknown-message' | 'rate-limited' | 'unavailable';
-export type SendResult = { status: 'sent'; key: string } | { status: 'failed'; code: SendFailCode } | { status: 'unknown' };
+export type SendResult = { status: 'sent'; key: string } | { status: 'failed'; code: SendFailCode } | { status: 'unknown' } | { status: 'drafted' };
 
 export const failed = (code: SendFailCode): SendResult => ({ status: 'failed', code });
 export const UNKNOWN: SendResult = Object.freeze({ status: 'unknown' });
+export const DRAFTED: SendResult = Object.freeze({ status: 'drafted' });
 
 /** A send's non-2xx answer: only the statuses OpenWA uses to say nothing was sent are `failed`; any other (408, 410, 425, a 3xx, a 5xx...) may follow a send, so `unknown`. */
 export function sendFailure(status: number, namesMessage: boolean): SendResult {

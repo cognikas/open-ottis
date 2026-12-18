@@ -197,7 +197,8 @@ describe("B10's core: a session's question (6.1, 6.2)", () => {
     const input = { eventId: 'evt:20261209-fakesess01', sessionId: 'session:fake-builder', text: 'Should the fake build ship on Friday?', options: ['yes', 'no'] };
     const r = await s.session(input);
     assert.equal(r.ok, true);
-    assert.deepEqual(Object.keys(r).sort(), ['ok', 'questionId', 'ref']);
+    assert.deepEqual(Object.keys(r).sort(), ['drafted', 'ok', 'questionId', 'ref']);
+    assert.equal(r.drafted, false);
     const text = [`[Q-${r.ref}] From fake-builder: Should the fake build ship on Friday?`, 'Options: yes / no', `Reply by quoting this, or start with ${r.ref}.`, '', '— Ottis'].join('\n');
     assert.deepEqual(s.sent().map((x) => [x.chat, x.text]), [
       [WA.carlos, text],

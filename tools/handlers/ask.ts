@@ -15,7 +15,7 @@ import { sealKeyFrom } from '../events/seal.ts';
 import { ACTIONS } from '../events/model.ts';
 import { cutPoints, holdsPhone, safeName, stripFormat, UNKNOWN_CHAT } from '../names.ts';
 import { MAX_TEXT } from '../openwa/types.ts';
-import type { OpenWa } from '../openwa/types.ts';
+import type { OpenWa, OpenWaMode } from '../openwa/types.ts';
 import type { LoadedPolicy, PolicyHolder } from '../policy.ts';
 import { isEnglish, sha256 } from './content.ts';
 import { createAskSweep } from './expiry.ts';
@@ -26,6 +26,7 @@ import { APPROVALS, newRef, QUESTION_ROW, questionIdFor, QUESTIONS } from './que
 import type { QuestionDoc, QuestionOrigin } from './questions.ts';
 import { messageCarlos, noticeCarlos, triggerOf } from './send.ts';
 import type { AskHook, AskOutcome, AskRequest, ProposedAction, SendDeps, TriggerMessage } from './send.ts';
+import { shadowStamp } from './shadow.ts';
 // A session's own questions and those about its posts share its limits.
 import { overAskLimits } from '../session/requests.ts';
 
@@ -139,7 +140,8 @@ interface Ask {
 }
 
 export type Asked =
-  | { ok: true; id: string; ref: string; existing: boolean; where: 'whatsapp' | 'panel'; ruleId: string | null; keys: string[] }
+    /** `drafted`: this ask's copies were drafted (shadow mode). */
+  | { ok: true; id: string; ref: string; existing: boolean; where: 'whatsapp' | 'panel'; ruleId: string | null; keys: string[]; drafted: boolean }
     /** Something may have gone out though the question is not open. */
   | { ok: false; code: 'unavailable' | 'rate-limited'; mayHaveSent: boolean; ruleId: string | null };
 
@@ -157,7 +159,7 @@ async function freeRef(db: Db, id: string): Promise<string | null> {
 
 /** The first ask's answer: its question while open; unavailable while it is going out, or once it failed or expired. */
 const firstOf = (q: QuestionDoc): Asked =>
-  q.status === 'open' ? { ok: true, id: q._id, ref: q.ref, existing: true, where: q.channel ?? 'whatsapp', ruleId: null, keys: q.sentKeys ?? [] } : { ok: false, code: 'unavailable', mayHaveSent: false, ruleId: null };
+  q.status === 'open' ? { ok: true, id: q._id, ref: q.ref, existing: true, where: q.channel ?? 'whatsapp', ruleId: null, keys: q.sentKeys ?? [], drafted: false } : { ok: false, code: 'unavailable', mayHaveSent: false, ruleId: null };
 
 /** Asks one question. Throws only when its copies may have gone out and it could not be stored as open. */
 export async function askQuestion(deps: SendDeps, a: Ask): Promise<Asked> {
@@ -176,10 +178,10 @@ export async function askQuestion(deps: SendDeps, a: Ask): Promise<Asked> {
   const before = async (): Promise<string | false> => {
     const ref = await freeRef(db, a.id);
     if (!ref) return false;
-    const doc: QuestionDoc = { _id: a.id, ref, status: 'sending', at: a.now, eventId: a.eventId, origin: a.origin, ...a.fields, record: a.record, sentKeys: [] };
+    const doc: QuestionDoc = { _id: a.id, ref, status: 'sending', at: a.now, eventId: a.eventId, origin: a.origin, ...a.fields, record: a.record, sentKeys: [], ...shadowStamp(deps.mode) };
     if (existing) {
-      // Taken over from a question of which nothing went out (failed, or stopped by the cap).
-      const took = await questions.updateOne({ _id: a.id, status: existing.status }, { $set: { ...doc }, $unset: { code: '', channel: '', sentAt: '', recheck: '' } });
+      // Taken over from a question of which nothing went out (failed, or stopped by the cap), in this mode's stamp.
+      const took = await questions.updateOne({ _id: a.id, status: existing.status }, { $set: { ...doc }, $unset: { code: '', channel: '', sentAt: '', recheck: '', ...(doc.shadow ? {} : { shadow: '' }) } });
       if (took.modifiedCount !== 1) {
         st.raced = true;
         return false;
@@ -235,7 +237,9 @@ export async function askQuestion(deps: SendDeps, a: Ask): Promise<Asked> {
   const keys = d.copies.map((c) => c.key);
     // A talk line that may have been written counts as posted.
   const panel = d.status === 'posted' || (d.status === 'failed' && d.acted && d.attempts === 0);
-  const whatsapp = d.status === 'sent' || d.status === 'unknown' || d.status === 'sending';
+    // Drafted (shadow mode): open as if it went, with no key to recheck, marked drafted (never matched by next message).
+  const drafted = d.status === 'drafted';
+  const whatsapp = d.status === 'sent' || d.status === 'unknown' || d.status === 'sending' || drafted;
   if (!panel && !whatsapp) {
     // Nothing went out (every copy failed, or it stopped before sending): never open.
     await questions.updateOne({ _id: a.id }, { $set: { status: 'failed', code: d.status } });
@@ -243,9 +247,9 @@ export async function askQuestion(deps: SendDeps, a: Ask): Promise<Asked> {
   }
   await questions.updateOne(
     { _id: a.id },
-    { $set: { status: 'open', channel: panel ? 'panel' : 'whatsapp', sentKeys: keys, sentAt: a.now, recheck: whatsapp && keys.length < d.attempts } },
+    { $set: { status: 'open', channel: panel ? 'panel' : 'whatsapp', sentKeys: keys, sentAt: a.now, recheck: whatsapp && !drafted && keys.length < d.attempts, ...(drafted ? { drafted } : {}) } },
   );
-  return { ok: true, id: a.id, ref: st.ref, existing: false, where: panel ? 'panel' : 'whatsapp', ruleId: d.ruleId, keys };
+  return { ok: true, id: a.id, ref: st.ref, existing: false, where: panel ? 'panel' : 'whatsapp', ruleId: d.ruleId, keys, drafted };
 }
 
 // --- ask_carlos (§5.6 row 7) ------------------------------------------------------------------------
@@ -322,6 +326,7 @@ async function askCarlos(deps: SendDeps, ctx: HandlerContext): Promise<HandlerOu
   audit.ruleId = asked.ruleId;
   if (asked.ok) {
     audit.messageIds = asked.keys.slice(0, 4);
+    if (asked.drafted) audit.drafted = true;
     return done(toolOk({ status: 'asked_carlos', question_id: asked.id }), { status: 'asked', questionId: asked.id });
   }
   if (asked.code === 'rate-limited') return refused(toolError('rate-limited', `At most ${ASK_HOURLY_MAX} questions to Carlos an hour; nothing was sent. Use add_pending if it can wait.`, 'add_pending'));
@@ -400,6 +405,7 @@ async function approvalFor(deps: SendDeps, req: AskRequest): Promise<AskOutcome>
       trigger: req.trigger,
       ruleId: req.ruleId,
       reason: PLAIN_REASON.test(req.reason) && !holdsPhone(req.reason) ? req.reason : null,
+      ...shadowStamp(deps.mode),
     } as never);
   } catch (err) {
     if ((err as { code?: unknown }).code !== 11000) return { status: 'unavailable' }; // nothing stored, nothing sent
@@ -431,7 +437,7 @@ export interface SessionAsk {
   now: Date;
 }
 
-export type SessionAsked = { ok: true; questionId: string; ref: string } | { ok: false; code: 'not-english' | 'unknown-session' | 'unavailable' | 'rate-limited'; mayHaveSent: boolean };
+export type SessionAsked = { ok: true; questionId: string; ref: string; drafted: boolean } | { ok: false; code: 'not-english' | 'unknown-session' | 'unavailable' | 'rate-limited'; mayHaveSent: boolean };
 
 /**
  * A session's question, decided as `send` with the session as actor (docs/phase-2b.md §6.2): one per
@@ -451,7 +457,7 @@ export async function askForSession(deps: SendDeps, s: SessionAsk): Promise<Sess
   const record = { eventId: s.eventId, toolUseId: QUESTION_ROW };
   try {
         // The copies kept on it carry the session's words (tools/session/hidden.ts).
-    await db.collection(ACTIONS).insertOne({ _id: `${QUESTION_ROW}:${s.eventId}`, ...record, tool: 'ask-carlos', status: 'asking', at: s.now, sessionId: session._id } as never);
+    await db.collection(ACTIONS).insertOne({ _id: `${QUESTION_ROW}:${s.eventId}`, ...record, tool: 'ask-carlos', status: 'asking', at: s.now, sessionId: session._id, ...shadowStamp(deps.mode) } as never);
   } catch (err) {
     if ((err as { code?: unknown }).code !== 11000) return { ok: false, code: 'unavailable', mayHaveSent: false };
   }
@@ -469,7 +475,7 @@ export async function askForSession(deps: SendDeps, s: SessionAsk): Promise<Sess
     policy: s.policy,
     now: s.now,
   });
-  if (asked.ok) return { ok: true, questionId: asked.id, ref: asked.ref };
+  if (asked.ok) return { ok: true, questionId: asked.id, ref: asked.ref, drafted: asked.drafted };
   if (asked.code === 'rate-limited') return { ok: false, code: 'rate-limited', mayHaveSent: false };
   return { ok: false, code: 'unavailable', mayHaveSent: asked.mayHaveSent };
 }
@@ -479,6 +485,8 @@ export async function askForSession(deps: SendDeps, s: SessionAsk): Promise<Sess
 export interface AsksDeps {
   db: () => Db;
   openwa: OpenWa;
+  /** OTTIS_OPENWA_MODE (SendDeps.mode). */
+  mode: OpenWaMode;
   raise: RaiseAlert;
   audit: AuditWriter;
   policy: PolicyHolder;
@@ -491,13 +499,13 @@ export interface AsksDeps {
 
 /** Wiring for tools/server.ts: onAsk for the send handlers, matchQuestion for intake, and the 24 h expiry sweep. */
 export function createAsks(deps: AsksDeps) {
-  const base: SendDeps = { db: deps.db, openwa: deps.openwa, raise: deps.raise, ...(deps.now ? { now: deps.now } : {}), ...(deps.mediaDir ? { mediaDir: deps.mediaDir } : {}) };
+  const base: SendDeps = { db: deps.db, openwa: deps.openwa, mode: deps.mode, raise: deps.raise, ...(deps.now ? { now: deps.now } : {}), ...(deps.mediaDir ? { mediaDir: deps.mediaDir } : {}) };
   const onAsk = askHook(base);
     // A yes decided again may ask once more, so redecide gets onAsk too.
   const send: SendDeps = { ...base, onAsk };
   return {
     onAsk,
     matchQuestion: questionMatcher({ send, audit: deps.audit, policy: deps.policy, sealKey: sealKeyFrom(deps.hashKey) }),
-    sweep: createAskSweep({ db: deps.db, audit: deps.audit, ...(deps.now ? { now: deps.now } : {}) }),
+    sweep: createAskSweep({ db: deps.db, audit: deps.audit, mode: deps.mode, ...(deps.now ? { now: deps.now } : {}) }),
   };
 }

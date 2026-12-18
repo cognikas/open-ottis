@@ -1,14 +1,17 @@
 // The scheduler (docs/phase-2b.md §5.4, §5.5, §9, §10): one pass every 15 s, each step safe to run twice and from two processes:
 //   reminders   a due reminder becomes ONE `reminder` event (inserted first, keyed rem:<id>:<due>), then the reminder
 //               moves scheduled -> fired by a conditional update; nothing fires in quiet hours
-//   expiry      old scheduled, fired-but-untaken and finished reminders expire or are removed
+//   expiry      old scheduled, fired-but-untaken and finished reminders expire or are removed; outside shadow mode
+//               one set in shadow expires at once and never fires (handlers/shadow.ts)
 //   brief       a `schedule` event once a day at settings.morningBrief, keyed brief:<date>
 //   holds       a held action whose `heldUntil` came is decided again by redecide() and acts only on `allow`;
-//               one older than 24 h expires and the owner is told by a fixed notice naming the chat only
+//               one older than 24 h expires and the owner is told by a fixed notice naming the chat only; outside shadow
+//               mode one held in shadow expires at once, untold (handlers/shadow.ts)
 //   checking    an action left in `checking` by a crash goes back to the status it waited in
 //   approvals   an approval granted in the panel in the last 15 minutes is run once by redecide(); not under the Stop switch
 import type { Collection, Db } from 'mongodb';
 import type { RaiseAlert } from './alerts.ts';
+import { auditOutcome } from './audit.ts';
 import type { AuditWriter } from './audit.ts';
 import type { PolicyHolder, LoadedPolicy } from './policy.ts';
 import { eventActor } from './events/actor.ts';
@@ -24,6 +27,7 @@ import { isExcludedChat } from './handlers/ids.ts';
 import { inQuietHours, KEEP_MS, REMINDERS, STALE_MS } from './handlers/reminders.ts';
 import { NOT_WAITING_MESSAGE, redecide, WAITING_STATUSES } from './handlers/send.ts';
 import type { SendDeps } from './handlers/send.ts';
+import { notShadowWork, shadowBarred, shadowStamp } from './handlers/shadow.ts';
 import { safeName, UNKNOWN_CHAT } from './names.ts';
 import { runApproved } from './handlers/approved.ts';
 
@@ -97,7 +101,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
   async function fire(db: Db, dir: Directory & SendDirectory, now: Date): Promise<number> {
     if (inQuietHours(now, dir)) return 0; // waits for 08:00, still scheduled
     const reminders = db.collection<Record<string, unknown>>(REMINDERS);
-    const due = await reminders.find({ status: 'scheduled', dueAt: { $lte: now } } as never).sort({ dueAt: 1 }).limit(BATCH).toArray();
+    const due = await reminders.find({ status: 'scheduled', dueAt: { $lte: now }, ...notShadowWork(deps.send.mode) } as never).sort({ dueAt: 1 }).limit(BATCH).toArray();
     let fired = 0;
     for (const r of due) {
       const dueAt = r.dueAt as Date;
@@ -123,6 +127,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
           dedupeKey: `rem:${String(r._id)}:${dueAt.toISOString()}`,
           raw: { chatId: r.chatId, addressed: (r.setUnder as { addressed?: unknown } | undefined)?.addressed === true, topic: r.topic, note: r.note, reminderId: r._id },
           status: 'new',
+          ...shadowStamp(deps.send.mode),
         },
         now,
       );
@@ -153,6 +158,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
   /**
    * A reminder event whose reminder is not fired with it (a crash between the insert and the flip,
    * then a cancel or a new due time): expired, so it never runs. The grace leaves room for the flip.
+   * Outside shadow mode, one fired in shadow and still waiting is expired too, with its reminder.
    */
   async function dropOrphans(db: Db, now: Date): Promise<void> {
     const events = db.collection<Record<string, unknown>>(EVENTS);
@@ -160,8 +166,11 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     const open = await events.find({ kind: 'reminder', source: 'tools', status: { $in: ['new', 'queued'] }, at: { $lte: new Date(now.getTime() - ORPHAN_GRACE_MS) } } as never).limit(BATCH).toArray();
     for (const e of open) {
       const id = (e.raw as { reminderId?: unknown } | undefined)?.reminderId;
-      const r = typeof id === 'string' ? await reminders.findOne({ _id: id } as never, { projection: { firedEventId: 1 } }) : null;
-      if (r?.firedEventId !== e._id) await events.updateOne({ _id: e._id, status: { $in: ['new', 'queued'] } } as never, { $set: { status: 'expired' } } as never);
+      const r = typeof id === 'string' ? await reminders.findOne({ _id: id } as never, { projection: { firedEventId: 1, shadow: 1 } }) : null;
+      const barred = shadowBarred(deps.send.mode, r);
+      if (r?.firedEventId === e._id && !barred) continue;
+      await events.updateOne({ _id: e._id, status: { $in: ['new', 'queued'] } } as never, { $set: { status: 'expired' } } as never);
+      if (barred) await reminders.updateOne({ _id: id, status: 'fired', firedEventId: e._id } as never, { $set: { status: 'expired', expiredAt: now, expiresAt: new Date(now.getTime() + KEEP_MS) } } as never);
     }
   }
 
@@ -170,7 +179,9 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     const events = db.collection<Record<string, unknown>>(EVENTS);
     const gone = { status: 'expired', expiredAt: now, expiresAt: new Date(now.getTime() + KEEP_MS) };
     let n = 0;
-    const stale = await reminders.find({ status: 'scheduled', dueAt: { $lte: new Date(now.getTime() - STALE_MS) } } as never).limit(BATCH).toArray();
+    const old = { dueAt: { $lte: new Date(now.getTime() - STALE_MS) } };
+    // Set in shadow, and the mode is another: expired now, never fired.
+    const stale = await reminders.find({ status: 'scheduled', ...(deps.send.mode === 'shadow' ? old : { $or: [old, { shadow: true }] }) } as never).limit(BATCH).toArray();
     for (const r of stale) {
       const x = await reminders.updateOne({ _id: r._id, status: 'scheduled' } as never, { $set: gone } as never);
       n += x.modifiedCount;
@@ -201,7 +212,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
       db,
       deps.audit,
       deps.sealKey(),
-      { _id: newEventId(now, timeZoneOf(dir)), kind: 'schedule', source: 'tools', at: now, expiresAt: expiresAtFor(now, dir), dedupeKey: `brief:${date}`, raw: { date }, status: 'new' },
+      { _id: newEventId(now, timeZoneOf(dir)), kind: 'schedule', source: 'tools', at: now, expiresAt: expiresAtFor(now, dir), dedupeKey: `brief:${date}`, raw: { date }, status: 'new', ...shadowStamp(deps.send.mode) },
       now,
     );
     briefDone = date;
@@ -229,7 +240,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
 
   /** The notice of an expired hold: kept as notified only once it went; tried again at most hourly for 24 h, then an alert. */
   async function notifyExpired(actions: Collection<Record<string, unknown>>, db: Db, policy: LoadedPolicy, dir: Directory, now: Date): Promise<void> {
-    const open = await actions.find({ status: 'expired', holdExpired: true, expiryNotified: { $ne: true }, expiryGaveUp: { $ne: true } } as never).limit(BATCH).toArray();
+    const open = await actions.find({ status: 'expired', holdExpired: true, expiryNotified: { $ne: true }, expiryGaveUp: { $ne: true }, ...notShadowWork(deps.send.mode) } as never).limit(BATCH).toArray();
     for (const a of open) {
       const since = a.expiredAt as Date;
       if (since.getTime() <= now.getTime() - NOTICE_RETRY_MAX_MS) {
@@ -256,9 +267,20 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     const actions = db.collection<Record<string, unknown>>(ACTIONS);
     const dir = policy.directory as Directory;
     const out = { released: 0, expired: 0, putBack: 0 };
+    const usable = notShadowWork(deps.send.mode);
+
+    // Held in shadow, and the mode is another: expired, never released; the owner never saw it, so is not told.
+    if (deps.send.mode !== 'shadow') {
+      for (const a of await actions.find({ status: 'held', shadow: true } as never).limit(BATCH).toArray()) {
+        const x = await actions.updateOne({ _id: a._id, status: 'held' } as never, { $set: { status: 'expired', expiredAt: now, code: 'shadow' } } as never);
+        if (x.modifiedCount !== 1) continue;
+        out.expired += 1;
+        await deps.audit({ at: now, type: 'action.hold-expired', eventId: String(a.eventId), toolUseId: String(a.toolUseId), targetChatId: (a.proposed as { to?: { id?: unknown } } | undefined)?.to?.id ?? a.chatId ?? null }).catch(() => undefined);
+      }
+    }
 
     // Too old: expired, and the owner told once.
-    const old = await actions.find({ status: 'held', at: { $lte: new Date(now.getTime() - HOLD_MAX_MS) } } as never).limit(BATCH).toArray();
+    const old = await actions.find({ status: 'held', at: { $lte: new Date(now.getTime() - HOLD_MAX_MS) }, ...usable } as never).limit(BATCH).toArray();
     for (const a of old) {
       const x = await actions.updateOne({ _id: a._id, status: 'held' } as never, { $set: { status: 'expired', expiredAt: now, holdExpired: true } } as never);
       if (x.modifiedCount !== 1) continue;
@@ -287,7 +309,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     }
 
     // Due: decided again as it was held. redecide() acts only on allow and takes the action once.
-    const due = await actions.find({ status: 'held', heldUntil: { $lte: now } } as never).sort({ heldUntil: 1 }).limit(BATCH).toArray();
+    const due = await actions.find({ status: 'held', heldUntil: { $lte: now }, ...usable } as never).sort({ heldUntil: 1 }).limit(BATCH).toArray();
     for (const a of due) {
       const again = a.redecidedAt instanceof Date && a.redecidedAt.getTime() > now.getTime() - REDECIDE_GAP_MS;
       if (again) continue;
@@ -309,7 +331,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
             actor: res.audit?.actor ?? null,
             verdict: res.audit?.verdict ?? null,
             ruleId: res.audit?.ruleId ?? null,
-            outcome: r.is_error ? 'error' : 'ok',
+            outcome: auditOutcome(r, res.audit),
             error: r.is_error ? r.content.error : null,
             targetChatId: res.audit?.targetChatId ?? null,
             messageIds: res.audit?.messageIds ?? [],

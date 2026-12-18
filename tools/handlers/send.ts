@@ -25,7 +25,7 @@ import { ACTIONS, DAY_MS, localTime, MAX_FUTURE_MS, timeZoneOf } from '../events
 import type { EventKind, KnownDoc, KnownEvent } from '../events/model.ts';
 import { holdsPhone, isExcludedSender, safeName, UNKNOWN_CHAT } from '../names.ts';
 import { HISTORY_WINDOW, MAX_TEXT, OpenWaError } from '../openwa/types.ts';
-import type { OpenWa, SendResult, WaMessage } from '../openwa/types.ts';
+import type { OpenWa, OpenWaMode, SendResult, WaMessage } from '../openwa/types.ts';
 import type { LoadedPolicy } from '../policy.ts';
 import type { RaiseAlert } from '../alerts.ts';
 import { ottisRunning } from '../state.ts';
@@ -41,9 +41,10 @@ import type { Me } from './limits.ts';
 import { checkAtOf, failureOf, overallOf, settleEntry } from './outcome.ts';
 import type { Notice, SendEntry } from './outcome.ts';
 import { APPROVALS, questionTargetOf, releaseQuestionTarget, useQuestionTarget } from './questions.ts';
+import { shadowBarred } from './shadow.ts';
 import { postTalk } from './talk.ts';
 // Media relayed to a session is saved first; a session's file post is read back to send it.
-import { forgetUpload, MEDIA_DIR, readMedia, saveDownload } from '../session/media.ts';
+import { forgetUpload, keepDraft, MEDIA_DIR, readMedia, saveDownload } from '../session/media.ts';
 import type { SavedMedia } from '../session/media.ts';
 import { senderLabel } from '../session/sender.ts';
 import { sessionTextKeys } from '../session/hidden.ts';
@@ -125,6 +126,8 @@ export const ASK_NOT_BUILT: AskHook = async () => ({ status: 'unavailable' });
 export interface SendDeps {
   db: () => Db;
   openwa: OpenWa;
+    /** OTTIS_OPENWA_MODE: in shadow new work is stamped (shadow.ts); in any other, work stamped in shadow never goes out. */
+  mode: OpenWaMode;
   raise: RaiseAlert;
   onAsk?: AskHook;
     /** The clock for sentAt and check times (tests). */
@@ -682,10 +685,15 @@ async function allow(env: Env, plan: ChatPlan, ruleId: string, obl: Obligations,
   });
   const o = overallOf(sends);
   env.audit.messageIds = o.keys.slice(0, 4);
-    // A send is never tried again, so a session's file is not needed once it was tried.
-  if (plan.file) await forgetUpload({ db: env.db, dir: env.mediaDir }, plan.file.mediaId, env.clock());
+  if (o.status === 'drafted') env.audit.drafted = true;
+    // A send is never tried again, so a session's file is not needed once it was tried; a draft's is kept for review,
+    // up to the drafts' byte cap (noted on the row when it was not).
+  if (plan.file && o.status === 'drafted') {
+    if (!(await keepDraft({ db: env.db, dir: env.mediaDir }, plan.file.mediaId, env.clock()))) await env.record({ draftFileKept: false });
+  } else if (plan.file) await forgetUpload({ db: env.db, dir: env.mediaDir }, plan.file.mediaId, env.clock());
 
-  if (o.status === 'sent') {
+    // A draft (shadow mode) goes on as a send would, its notices drafted too; the receipt is the one a send gets.
+  if (o.status === 'sent' || o.status === 'drafted') {
     if (obl.kinds.has('confirm-to-carlos')) await confirmToCarlos(env, plan, poster);
     const route = routeOf(env, request);
     if (obl.kinds.has('notify-carlos') || route?.notifyCarlos === true) {
@@ -962,7 +970,7 @@ async function confirmToCarlos(env: Env, plan: ChatPlan, poster: SendSession | n
 
 /** What a message to the owner outside a call came to. */
 export interface CarlosDelivery {
-    /** sent, unknown, failed: its WhatsApp copies; posted: the talk thread; skipped, refused: not sent. */
+    /** sent, unknown, failed, drafted: its WhatsApp copies; posted: the talk thread; skipped, refused: not sent. */
   status: Notice['status'];
     /** The copies that went out, one per owner chat. */
   copies: { chatId: string; key: string }[];
@@ -1229,11 +1237,13 @@ export async function redecide(deps: SendDeps, args: RedecideArgs): Promise<Hand
   if (args.event.id !== args.action.eventId) return notWaiting;
   const doc = await actions.findOne(
     { eventId: args.action.eventId, toolUseId: args.action.toolUseId },
-    { projection: { _id: 1, tool: 1, status: 1, proposed: 1, actingAs: 1, questionId: 1, approvalId: 1, notices: 1, ruleId: 1, reason: 1 } },
+    { projection: { _id: 1, tool: 1, status: 1, proposed: 1, actingAs: 1, questionId: 1, approvalId: 1, notices: 1, ruleId: 1, reason: 1, shadow: 1 } },
   );
   const proposed = doc?.proposed as ProposedAction | undefined;
   const status = doc?.status;
   if (!doc || typeof status !== 'string' || !WAITING_STATUSES.includes(status) || (proposed?.tool !== 'send_message' && proposed?.tool !== 'relay') || doc.tool !== proposed.tool) return notWaiting;
+    // Made in shadow, and the mode is another: it never goes out (the sweeps expire it).
+  if (shadowBarred(deps.mode, doc)) return notWaiting;
   const as = redecideAs(args.as, { ...doc, status }, args.policy.directory as SendDirectory);
   if (!as) return { result: toolError('not-allowed', 'Not allowed: that is not who may decide this action again; nothing was done.'), audit };
     // The approval first: approved -> executing, once, for this very action.
