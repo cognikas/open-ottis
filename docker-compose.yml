@@ -1,7 +1,8 @@
 # Ottis local stack: MongoDB 8.3 (single-node replica set), mongot (Community Search), a new OpenWA
-# instance, the panel (docs/phase-1-g.md) and the tools service (docs/phase-2b.md).
+# instance, the panel (docs/phase-1-g.md), the tools service (docs/phase-2b.md, profile "tools"), and
+# the listener and the loop (docs/phase-3.md, profile "run").
 #
-#   docker compose up -d                       # everything
+#   docker compose up -d                       # everything outside a profile
 #   docker compose up -d mongo mongot mongo-init   # only the database side
 #   docker compose run --rm --name ottis-test-smoke smoke   # smoke test (profile "test")
 #
@@ -25,9 +26,12 @@ services:
       TZ: UTC
     secrets:
       - mongo_root_password
-    # "db" is internal; "edge" exists only so the host port can publish.
+    # "db" is internal; "db_listen" and "db_loop" are mongo's alone with the listener and with the loop;
+    # "edge" exists only so the host port can publish.
     networks:
       - db
+      - db_listen
+      - db_loop
       - edge
     ports:
       - '${OTTIS_BIND:?set OTTIS_BIND in .env (see .env.example)}:${OTTIS_MONGO_PORT:?set OTTIS_MONGO_PORT in .env (see .env.example)}:27017'
@@ -77,7 +81,7 @@ services:
       - mongo_loop_password
       # The test injector (ottis_inject, ottis_test only): optional.
       - mongo_inject_password
-      # The listener (ottis_listen, insert-only on events; ottis_test only until P4c): optional.
+      # The listener (ottis_listen, insert-only on events): optional.
       - mongo_listen_password
     networks:
       - db
@@ -198,13 +202,15 @@ services:
   # only the OpenWA URL here and the box URLs from .env.
   #   docker compose --profile tools build ottis-tools && docker compose --profile tools up -d ottis-tools
   ottis-tools:
-    # Behind the "tools" profile: a plain `up` never starts it; only with the fake OpenWA (OTTIS_OPENWA_MODE).
+    # Behind the "tools" profile: a plain `up` never starts it. The fake OpenWA unless OTTIS_OPENWA_MODE says otherwise.
     profiles: [tools]
     build:
       context: .
       dockerfile: tools/Dockerfile
       args:
         OTTIS_NODE_IMAGE: ${OTTIS_NODE_IMAGE:?set OTTIS_NODE_IMAGE in .env (see .env.example)}
+    # Also the image of ottis-listener and ottis-loop.
+    image: ottis-app-image
     container_name: ottis-tools
     restart: unless-stopped
     environment:
@@ -213,14 +219,15 @@ services:
       OTTIS_TOOLS_DB: ottis
       # OpenWA as compose reaches it; its key is the openwa_api_key secret, read per call.
       OTTIS_OPENWA_URL: http://openwa:2785
-      # fake: a fake WhatsApp in the service, no request reaches OpenWA. shadow and live refuse to start
-      # unless ottistools_state.liveSendsApprovedAt is set.
+      # fake: a fake WhatsApp in the service, no request reaches OpenWA. shadow: live reads, every send kept
+      # as a draft. live: sends too, and needs ottistools_state.liveSendsApprovedAt.
       OTTIS_OPENWA_MODE: ${OTTIS_OPENWA_MODE:-fake}
-      # The OpenWA session the tools send and read through (live).
+      # The OpenWA session the tools send and read through (shadow and live).
       OTTIS_OPENWA_SESSION: ${OTTIS_OPENWA_SESSION:-ottis}
       # The box (harness/box), from .env only.
       OTTIS_BOX_LAN_URL: ${OTTIS_BOX_LAN_URL:-}
       OTTIS_BOX_TAILSCALE_URL: ${OTTIS_BOX_TAILSCALE_URL:-}
+      OTTIS_BOX_ALLOW_PLAIN_HTTP: ${OTTIS_BOX_ALLOW_PLAIN_HTTP:-}
       TZ: UTC
     # Readable by node (uid/gid 1000) only, never logged.
     secrets:
@@ -237,16 +244,16 @@ services:
         uid: '1000'
         gid: '1000'
         mode: 0o400
-      # The box key: left out until the box run (see box_key under secrets).
-      # - source: box_key
-      #   uid: '1000'
-      #   gid: '1000'
-      #   mode: 0o400
+      # A file secret: Compose ignores uid, gid and mode, so the host file must be readable by uid 1000.
+      - box_key
     networks:
       - db
       - wa
       - tools
       - tools_edge
+    # For a box on this same host: http://host.docker.internal:<port>.
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
     ports:
       - '${OTTIS_TOOLS_BIND:-127.0.0.1}:${OTTIS_TOOLS_PORT:-4785}:${OTTIS_TOOLS_PORT:-4785}'
     # Relayed media: random names, mode 0600, never opened or run; /data/media is node's (0700).
@@ -269,6 +276,115 @@ services:
       timeout: 10s
       retries: 3
       start_period: 20s
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  # The listener and the loop (docs/phase-3.md §7), behind the profile "run": a plain `up` never starts
+  # them. Both run from ottis-tools' image (build that one first) and publish no port. Neither serves a
+  # health endpoint, so there is no healthcheck: each exits on a failed start and is restarted.
+  #   docker compose --profile tools build ottis-tools
+  #   docker compose --profile run up -d ottis-listener ottis-loop
+
+  # Live OpenWA frames through the gate into events, as ottis_listen. Reaches OpenWA and mongo only.
+  ottis-listener:
+    profiles: [run]
+    image: ottis-app-image
+    pull_policy: never
+    container_name: ottis-listener
+    restart: unless-stopped
+    command: ['node', 'harness/listener/main.js']
+    environment:
+      OTTIS_LISTEN_OPENWA_URL: http://openwa:2785
+      OTTIS_LISTEN_OPENWA_SESSION: ${OTTIS_OPENWA_SESSION:-ottis}
+      OTTIS_LISTEN_OPENWA_KEY_FILE: /run/secrets/openwa_listen_key
+      OTTIS_LISTEN_MONGO_URL: mongodb://mongo:27017/?directConnection=true
+      OTTIS_LISTEN_MONGO_PASSWORD_FILE: /run/secrets/mongo_listen_password
+      OTTIS_LISTEN_DB: ottis
+      TZ: UTC
+    # Readable by node (uid/gid 1000) only, never logged.
+    secrets:
+      - source: mongo_listen_password
+        uid: '1000'
+        gid: '1000'
+        mode: 0o400
+      - source: openwa_listen_key
+        uid: '1000'
+        gid: '1000'
+        mode: 0o400
+    # Both internal: mongo and OpenWA, and no route out.
+    networks:
+      - db_listen
+      - wa_listen
+    # Not `read_only: true` (environment-sourced secrets); the image is read-only for its user instead.
+    tmpfs:
+      - /tmp:mode=1777,noexec,nosuid,nodev,size=16m
+    user: node
+    cap_drop:
+      - ALL
+    security_opt:
+      - 'no-new-privileges:true'
+    pids_limit: 128
+    mem_limit: 256m
+    stop_grace_period: 30s
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  # The loop: takes events from ottis-tools and calls the box. Reaches mongo, the tools and the box.
+  ottis-loop:
+    profiles: [run]
+    image: ottis-app-image
+    pull_policy: never
+    container_name: ottis-loop
+    restart: unless-stopped
+    command: ['node', 'harness/loop/main.js']
+    environment:
+      OTTIS_LOOP_TOOLS_URL: http://ottis-tools:${OTTIS_TOOLS_PORT:-4785}
+      OTTIS_LOOP_TOKEN_FILE: /run/secrets/loop_token
+      OTTIS_LOOP_MONGO_URL: mongodb://mongo:27017/?directConnection=true
+      OTTIS_LOOP_MONGO_PASSWORD_FILE: /run/secrets/mongo_loop_password
+      OTTIS_LOOP_DB: ottis
+      OTTIS_SOUL_FILE: /run/secrets/ottis_soul
+      # The box (harness/box), from .env only; its key is the box_key secret.
+      OTTIS_BOX_LAN_URL: ${OTTIS_BOX_LAN_URL:-}
+      OTTIS_BOX_TAILSCALE_URL: ${OTTIS_BOX_TAILSCALE_URL:-}
+      OTTIS_BOX_ALLOW_PLAIN_HTTP: ${OTTIS_BOX_ALLOW_PLAIN_HTTP:-}
+      TZ: UTC
+    secrets:
+      - source: mongo_loop_password
+        uid: '1000'
+        gid: '1000'
+        mode: 0o400
+      - source: loop_token
+        uid: '1000'
+        gid: '1000'
+        mode: 0o400
+      # File secrets: Compose ignores uid, gid and mode, so the host files must be readable by uid 1000.
+      - box_key
+      - ottis_soul
+    # "db_loop" reaches mongo, "tools" reaches ottis-tools (both internal); "loop_edge" is the way to the box.
+    networks:
+      - db_loop
+      - tools
+      - loop_edge
+    # For a box on this same host: http://host.docker.internal:<port>, though an IP is better: the host's
+    # firewall rule for loop_edge must then name the host-gateway address (docker0, usually
+    # 172.17.0.1), or the loop is locked out.
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    # Not `read_only: true` (environment-sourced secrets); the image is read-only for its user instead.
+    tmpfs:
+      - /tmp:mode=1777,noexec,nosuid,nodev,size=16m
+    user: node
+    cap_drop:
+      - ALL
+    security_opt:
+      - 'no-new-privileges:true'
+    pids_limit: 128
+    mem_limit: 512m
+    # A signal lets the event in hand finish.
+    stop_grace_period: 2m
     depends_on:
       mongo:
         condition: service_healthy
@@ -406,8 +522,10 @@ services:
     # Not "openwa-api": that is today's container.
     container_name: ottis-openwa
     restart: unless-stopped
+    # "wa" is its way out and the tools'; "wa_listen" (internal) is the listener's.
     networks:
       - wa
+      - wa_listen
     # Hardening, as in upstream docker-compose.dev.yml.
     security_opt:
       - 'no-new-privileges:true'
@@ -469,10 +587,18 @@ networks:
   # Mongo, mongot, mongo-init and the smoke test; no route to the outside.
   db:
     internal: true
+  # Mongo and the listener only; mongo and the loop only.
+  db_listen:
+    internal: true
+  db_loop:
+    internal: true
   # Only mongo joins it, so its host port can publish.
   edge: {}
-  # OpenWA, on its own.
+  # OpenWA and the tools.
   wa: {}
+  # OpenWA and the listener only.
+  wa_listen:
+    internal: true
   # Only the panel joins it, so its host port can publish.
   panel_edge: {}
   # The tools service and the loop: internal, no route out.
@@ -480,6 +606,12 @@ networks:
     internal: true
   # ottis-tools and ottis-test-tools: publishes the tools' port and reaches the box.
   tools_edge: {}
+  # Only the loop joins it: its way out to the box. Docker does not limit it to the box: the host's
+  # firewall does, by this subnet (the runbook).
+  loop_edge:
+    ipam:
+      config:
+        - subnet: 172.30.250.0/24
   # The test stack only: the tools to the fake OpenWA, and the fake's way to publish its port.
   test_fake:
     internal: true
@@ -517,12 +649,21 @@ secrets:
   # OpenWA's API key for the tools service (send and read, no admin rights), read per call.
   openwa_api_key:
     environment: OTTIS_OPENWA_API_KEY
+  # The listener's OpenWA key, read on each connect: a read-only (viewer) key, so it cannot send.
+  openwa_listen_key:
+    environment: OTTIS_OPENWA_LISTEN_KEY
   # The tools' audit key (HMAC of each call's input, at least 32 characters); ottis-tools refuses to start without it.
   tools_audit_key:
     environment: OTTIS_TOOLS_AUDIT_KEY
-  # The box key: left out until the box run. Never `file: ${OTTIS_BOX_KEY_FILE}` without the `:?` check: an empty path mounts the repo and its .env.
-  # box_key:
-  #   file: ${OTTIS_BOX_KEY_FILE:?set OTTIS_BOX_KEY_FILE in .env (see .env.example)}
+  # The loop's token for ottis-tools (made in the panel). A new value needs the loop recreated.
+  loop_token:
+    environment: OTTIS_LOOP_TOKEN
+  # The box key. Never a `file:` path without `:?` or a default: an empty path mounts the repo and its .env.
+  box_key:
+    file: ${OTTIS_BOX_KEY_FILE:?set OTTIS_BOX_KEY_FILE in .env (see .env.example)}
+  # The soul text, mounted in the loop only; never in an image.
+  ottis_soul:
+    file: ${OTTIS_SOUL_FILE:-./SOUL.md}
 
 volumes:
   ottis-mongo-data:

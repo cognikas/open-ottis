@@ -76,7 +76,8 @@ Each folder with more to say has its own README.
   has no build step.
 - pnpm 12. The exact version is pinned in `package.json` (`packageManager`), and
   `corepack enable` picks it up.
-- Docker with Compose v2.
+- Docker with Compose v2, or rootless Podman with docker-compose 2.24.4 or later and the Podman
+  override (`docker-compose.podman.yml`, see `infra/README.md`).
 - For WhatsApp: a phone number to link to OpenWA as a device.
 - From phase 3, a local model server with an Anthropic-style `POST /v1/messages` (llama.cpp),
   reached over the LAN or Tailscale.
@@ -89,7 +90,9 @@ Each folder with more to say has its own README.
    - every password needs a value: at least 16 characters, each one different (for example
      `openssl rand -base64 24`);
    - `OTTIS_PANEL_AUTH_SECRET` and `OTTIS_TOOLS_AUDIT_KEY` take random bytes, made with the
-     commands shown in the file.
+     commands shown in the file;
+   - `OTTIS_BOX_KEY_FILE` must hold the model server's key file as an absolute path. Every
+     `docker compose` command stops while it is unset or empty.
 
    `.env` is git-ignored: never commit it.
 2. **Dependencies.**
@@ -138,6 +141,7 @@ It is git-ignored, and only the assistant's own startup prompt reads it (phase 3
 |---|---|
 | (none) | `mongo`, `mongo-init`, `mongot`, `openwa`, `panel` |
 | `tools` | `ottis-tools` |
+| `run` | `ottis-listener`, `ottis-loop` (phase 3; both run from the image `ottis-tools` builds); with the Podman override also `ottis-box-relay`, the loop's way to the box |
 | `test-loop` | `ottis-test-openwa-fake`, `ottis-test-tools`: the tools against a fake WhatsApp, on `ottis_test` |
 | `test` | `smoke`: a search-index smoke test |
 

@@ -105,9 +105,10 @@ test('an image with its shell stripped resets the base ENTRYPOINT (a shell scrip
 });
 
 test('secrets, data, local files, the soul file and the tests never enter the context', () => {
-  for (const p of ['.env', '.env.local', 'data/x.json', 'seed/manual.local.json', 'panel/x.local.ts', 'SOUL.md', 'tests/tools/helpers.js', 'tests/loop/core.test.js', '.git/config', 'harness/box/testing.js', 'scripts/lib/looptest/world.mjs', 'scripts/loop-2b.mjs', 'harness/loop/core.js']) {
+  for (const p of ['.env', '.env.local', 'data/x.json', 'seed/manual.local.json', 'panel/x.local.ts', 'SOUL.md', 'tests/tools/helpers.js', 'tests/loop/core.test.js', '.git/config', 'harness/box/testing.js', 'scripts/lib/looptest/world.mjs', 'scripts/loop-2b.mjs', 'harness/loop/README.md', 'harness/loop/x.local.js', 'harness/triage/x.js']) {
     assert.equal(admitted(p), false, p);
   }
   assert.equal(admitted('scripts/lib/env.mjs'), true);
+  for (const f of ['listener/main.js', 'loop/core.js', 'loop/main.js', 'prompts/system.js', 'relay/main.js']) assert.equal(admitted(`harness/${f}`), true, f);
   for (const f of ['index.js', 'client.js', 'config.js', 'settings.js', 'state.js', 'transport.js']) assert.equal(admitted(`harness/box/${f}`), true, f);
 });

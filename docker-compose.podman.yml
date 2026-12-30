@@ -1,0 +1,119 @@
+# The Podman override: layered on docker-compose.yml for a host whose `docker` is rootless Podman
+# (podman-docker) with docker-compose as the compose provider (2.24.4 or later, for !override and !reset).
+# Under Docker (Docker Desktop, Docker Engine) it is not used.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.podman.yml --profile run up -d
+#
+# On such a host .env sets COMPOSE_FILE=docker-compose.yml:docker-compose.podman.yml, so every
+# `docker compose` command in the READMEs reads both files unchanged. OTTIS_RELAY_TARGET is then
+# required by every command (.env.example).
+#
+# What it changes:
+# - the images built here are named localhost/<name>:latest, as Podman stores them;
+# - restart: always, the policy podman-restart.service starts again at boot;
+# - the loop has no network with a way out: it reaches the model server through ottis-box-relay,
+#   which forwards TCP to OTTIS_RELAY_TARGET only (this host or Tailscale), listening on loop_box alone and
+#   serving the loop's fixed address alone.
+# On the box, `node scripts/podman-check.mjs` checks the merged result.
+
+services:
+  mongo:
+    restart: always
+
+  mongot:
+    restart: always
+
+  panel:
+    image: localhost/ottis-panel:latest
+    restart: always
+
+  ottis-tools:
+    image: localhost/ottis-app-image:latest
+    restart: always
+
+  ottis-listener:
+    image: localhost/ottis-app-image:latest
+    restart: always
+
+  # The box is the relay: plain http inside the internal network loop_box. The model server still checks
+  # the box_key secret; the relay only carries the bytes.
+  ottis-loop:
+    image: localhost/ottis-app-image:latest
+    restart: always
+    environment:
+      OTTIS_BOX_LAN_URL: http://ottis-box-relay:8081
+      OTTIS_BOX_TAILSCALE_URL: ''
+      OTTIS_BOX_ALLOW_PLAIN_HTTP: '1'
+    # All internal: mongo, the tools, the relay. A fixed address on loop_box: the only peer the relay serves.
+    networks: !override
+      db_loop: {}
+      tools: {}
+      loop_box:
+        ipv4_address: 172.30.2.11
+    extra_hosts: !reset []
+    depends_on:
+      ottis-box-relay:
+        condition: service_started
+
+  # The loop's only way to the model server (harness/relay/main.js): TCP to one fixed host:port, a plain-http
+  # server on this host or over Tailscale.
+  ottis-box-relay:
+    profiles: [run]
+    image: localhost/ottis-app-image:latest
+    pull_policy: never
+    container_name: ottis-box-relay
+    restart: always
+    command: ['node', 'harness/relay/main.js']
+    environment:
+      OTTIS_RELAY_TARGET: ${OTTIS_RELAY_TARGET:?set OTTIS_RELAY_TARGET in .env (see .env.example)}
+      # Its loop_box address only (below): nothing on relay_edge can take its connections.
+      OTTIS_RELAY_LISTEN_HOST: 172.30.2.10
+      OTTIS_RELAY_LISTEN_PORT: '8081'
+      # The loop's loop_box address (above): any other peer is dropped.
+      OTTIS_RELAY_ALLOW_FROM: 172.30.2.11
+      TZ: UTC
+    # Both names for this host, pinned: neither is ever looked up in DNS.
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+      - 'host.containers.internal:host-gateway'
+    # "loop_box" (internal) to the loop, at a fixed address; "relay_edge" its way out.
+    networks:
+      loop_box:
+        ipv4_address: 172.30.2.10
+      relay_edge: {}
+    # No secrets, so the whole filesystem can be read-only.
+    read_only: true
+    user: node
+    cap_drop:
+      - ALL
+    security_opt:
+      - 'no-new-privileges:true'
+    pids_limit: 32
+    mem_limit: 128m
+    # Above the relay's own grace for open connections (100 s).
+    stop_grace_period: 2m
+
+  openwa:
+    restart: always
+
+  ottis-test-openwa-fake:
+    image: localhost/ottis-test-tools-image:latest
+
+  ottis-test-tools:
+    image: localhost/ottis-test-tools-image:latest
+
+networks:
+  # The loop and the relay only: no route out. A fixed subnet for their fixed addresses (.10, .11); anything
+  # given an address by Podman gets one from ip_range, so it never takes theirs.
+  loop_box:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.2.0/24
+          ip_range: 172.30.2.64/26
+  # Only the relay joins it: its way to the model server.
+  relay_edge: {}
+  # The base's way out for the loop, which no service here joins: made internal too, so a Compose that
+  # merged the loop's networks instead of replacing them would still give it no way out.
+  loop_edge:
+    internal: true
