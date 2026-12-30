@@ -13,6 +13,7 @@ file's header comment has its options.
 | `loop-2b.mjs` | `node scripts/loop-2b.mjs --dry-run` | The 2B scenarios through the loop core and the tools; `--live` needs the test stack and the box |
 | `guard-staged.mjs` | the pre-commit hook | Refuses a commit that stages secrets, real ids or numbers, or local-only files |
 | `fit-secret-model.mjs` | by hand, rarely | Refits the word model the secret guard uses to tell names from random strings |
+| `podman-check.mjs` | `node scripts/podman-check.mjs`, on the Podman box | Checks the merged compose project of `docker-compose.podman.yml`: prints only true or false per check |
 
 `lib/` holds what they share: `.env` reading (`env.mjs`), the privacy and secret patterns
 (`privacy.mjs`, `secrets.mjs`), and the 2B loop test kit (`looptest/`).

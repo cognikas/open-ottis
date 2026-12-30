@@ -24,6 +24,11 @@
 !harness/box/settings.js
 !harness/box/state.js
 !harness/box/transport.js
+# The listener, the loop and the box relay, which run from the tools image.
+!harness/listener/*.js
+!harness/loop/*.js
+!harness/relay/*.js
+!harness/prompts/*.js
 !panel/
 !tools/
 panel/node_modules

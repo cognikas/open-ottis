@@ -20,6 +20,8 @@ Files: `mongo/start.sh` (keyfile + mongod flags), `mongo/init.js` (replica set a
 docker compose up -d mongo mongot mongo-init
 ```
 
+**Deploy order for the listener (docs/phase-3.md §6).** 1. The tools from P4c up first (they confirm a Carlos message with OpenWA before his trust). 2. `pnpm migrate` (migration 0009: the views the listener and the loop read). 3. `OTTIS_MONGO_LISTEN_PASSWORD` set in `.env`, then mongo-init run again (the user `ottis_listen`, and the views' grants to it and to the loop). 4. The listener. **Rollback** to tools without the confirm: first empty `OTTIS_MONGO_LISTEN_PASSWORD` and run mongo-init again (it takes the roles of `ottis_listen` away), and stop the listener. On the Podman box a lasting stop is `docker compose rm -sf <service>`: `restart: always` containers come back at boot through `podman-restart.service`, stopped or not.
+
 ## Smoke test
 
 Creates a vector and a text index on `ottis_test.smoke_test` (as `ottis_migrate`, the only user with rights there), queries both, drops the collection:
@@ -28,7 +30,17 @@ Creates a vector and a text index on `ottis_test.smoke_test` (as `ottis_migrate`
 docker compose run --rm --name ottis-test-smoke smoke
 ```
 
-Passwords reach the containers as Docker secrets (`/run/secrets/*`), not environment variables. Networks: `db` (internal: mongo, mongot, mongo-init, smoke, panel), `edge` (mongo only, for the host port), `panel_edge` (panel only, for its host port), `wa` (OpenWA).
+Passwords reach the containers as Docker secrets (`/run/secrets/*`), not environment variables. Networks: `db` (internal: mongo, mongot, mongo-init, smoke, panel), `edge` (mongo only, for the host port), `panel_edge` (panel only, for its host port), `wa` (OpenWA and the tools), `tools` (internal: tools and loop), `tools_edge` (tools), `db_listen` and `wa_listen` (internal: the listener with mongo, and with OpenWA), `db_loop` (internal: the loop with mongo), `loop_edge` (the loop's way to the box).
+
+## Rootless Podman (the box host)
+
+`docker-compose.podman.yml` layers on `docker-compose.yml` where `docker` is rootless Podman (podman-docker) with docker-compose 2.24.4 or later. `.env` there sets `COMPOSE_FILE=docker-compose.yml:docker-compose.podman.yml` and `OTTIS_RELAY_TARGET` (`.env.example`), so the commands here stay the same. Under Docker it is not used.
+
+- Images: the local ones are named `localhost/<name>:latest`.
+- Restarts: `restart: always`, what `podman-restart.service` starts at boot. The box needs `loginctl enable-linger` for its user and `systemctl --user enable podman-restart.service` (details in the runbook).
+- The loop joins only internal networks and reaches the box through `ottis-box-relay` (profile `run`, `harness/relay/`). On `loop_box` (internal, `172.30.2.0/24`: the loop and the relay) both have fixed addresses, the relay `.10` and the loop `.11`, outside the `ip_range` Podman hands out (`172.30.2.64/26`). The relay listens on its address only, serves the loop's address only (`OTTIS_RELAY_ALLOW_FROM`), goes out through `relay_edge`, and forwards TCP to `OTTIS_RELAY_TARGET` only: a plain-http model server on this host or over Tailscale, with both host names pinned to the host gateway. A TLS-only or LAN server cannot be used through it.
+- `loop_edge` is joined by no service, and is made internal too.
+- `node scripts/podman-check.mjs` checks the merged project (true or false per check, never a value).
 
 ## The panel
 

@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1
-# ottis-tools, the tools service (docs/phase-2b.md §2). Build context: the repo root.
+# ottis-tools, the tools service (docs/phase-2b.md §2); the listener, the loop and the box relay run from the
+# same image with their own command (docs/phase-3.md §7). Build context: the repo root.
 #   docker compose build ottis-tools
 # Stages: prod-deps (frozen install of production deps only) -> runtime (non-root, no package managers, no compiler, no shell).
 # Install scripts never run (--ignore-scripts).
@@ -57,10 +58,16 @@ COPY tools/session tools/session
 # The fixed summary prompts, and the box client the summaries call (not its test hooks).
 COPY tools/prompts tools/prompts
 COPY harness/box/index.js harness/box/client.js harness/box/config.js harness/box/settings.js harness/box/state.js harness/box/transport.js harness/box/
+# The listener, the loop, and the box relay (docker-compose.podman.yml).
+COPY harness/listener/*.js harness/listener/
+COPY harness/loop/*.js harness/loop/
+COPY harness/relay/*.js harness/relay/
+COPY harness/prompts/*.js harness/prompts/
 COPY tools/image/strip-shell.mjs /usr/local/lib/ottis-strip-shell.mjs
-# Everything the server imports resolves here. Then: nothing the user node could write, by owner,
-# by group or by everyone (except /tmp and /data/media).
+# Everything the server, the listener, the loop and the relay import resolves here. Then: nothing the user
+# node could write, by owner, by group or by everyone (except /tmp and /data/media).
 RUN node tools/server.ts --import-check \
+ && node --input-type=module -e "await import('./harness/listener/main.js'); await import('./harness/loop/main.js'); await import('./harness/relay/main.js'); await import('./harness/box/index.js'); await import('mongodb')" \
  && test -z "$(find / -xdev ! -type l \( -user node -o \( -group node -perm -0020 \) -o -perm -0002 \) ! -path /tmp ! -path /data/media -print)"
 # Last: no shell. Exec form, run by node; the script fails the build if a shell or an applet is left, then deletes itself.
 RUN ["node", "/usr/local/lib/ottis-strip-shell.mjs"]
