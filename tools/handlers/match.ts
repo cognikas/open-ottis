@@ -10,7 +10,7 @@
 import type { Db } from 'mongodb';
 import { auditOutcome } from '../audit.ts';
 import type { AuditWriter } from '../audit.ts';
-import { auditActor, CARLOS_TRUSTS, eventActor } from '../events/actor.ts';
+import { auditActor, CARLOS_TRUSTS, standingActor } from '../events/actor.ts';
 import type { MatchQuestion, QuestionMatch } from '../events/intake.ts';
 import { ACTIONS, DAY_MS, EVENTS, localTime, TEST_DB, timeZoneOf } from '../events/model.ts';
 import type { Directory, EventDoc, EventView, KnownDoc, KnownEvent, StoredActor } from '../events/model.ts';
@@ -76,7 +76,7 @@ interface ActionDoc {
 export async function knownEventOf(db: Db, id: string, o: { sealKey: SealKey; directory: Directory; now: Date }): Promise<KnownEvent | null> {
   const doc = await db.collection<EventDoc>(EVENTS).findOne({ _id: id }, { projection: KNOWN_PROJECTION });
   if (!doc || !hasIntakeSeal(o.sealKey(), doc)) return null;
-  const a = await eventActor(doc, { db, directory: o.directory, now: o.now, testDb: db.databaseName === TEST_DB });
+  const a = await standingActor(doc, { db, directory: o.directory, now: o.now, testDb: db.databaseName === TEST_DB });
   if (!a.ok) return null;
   const known = Object.fromEntries(KNOWN_FIELDS.filter((f) => f in doc).map((f) => [f, (doc as unknown as Record<string, unknown>)[f]])) as unknown as KnownDoc;
   return { id, doc: known, actor: a.actor, claim: null };

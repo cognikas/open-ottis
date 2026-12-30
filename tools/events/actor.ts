@@ -71,6 +71,17 @@ export async function eventActor(event: Pick<EventDoc, 'kind' | 'source' | 'raw'
   }
 }
 
+/**
+ * The actor of a stored event at a step after intake (the event step, an answer's or a hold's run), on the live directory.
+ * A listener's message is Carlos's there only if intake sealed it as his, after confirming it with OpenWA
+ * (docs/phase-3.md §6): one the directory maps to him only later is refused (`unconfirmed`), never given his trust.
+ */
+export async function standingActor(event: Pick<EventDoc, 'kind' | 'source' | 'raw' | 'dedupeKey' | 'actor'>, ctx: ActorContext): Promise<ActorResult> {
+  const a = await eventActor(event, ctx);
+  if (a.ok && event.kind === 'wa-message' && event.source === 'listener' && a.actor.trust === 'carlos-whatsapp' && event.actor?.trust !== 'carlos-whatsapp') return fail('unconfirmed');
+  return a;
+}
+
 const SLUG = /^[a-z]+(-[a-z]+)*$/;
 const ACTOR_ID = /^[a-z]+:[a-z0-9]+(-[a-z0-9]+)*$/;
 

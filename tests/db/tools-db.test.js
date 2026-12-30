@@ -90,8 +90,8 @@ describe('tools collections (ottis_test, migration 0007)', { skip: SKIP }, () =>
     return out;
   };
 
-  test('0007 applies (then 0008, the session indexes), and creates every collection with its strict validator, its named indexes and TTLs', async () => {
-    assert.deepEqual(applied.slice(-2), ['0007-tools-collections', '0008-session-indexes']);
+  test('0007 applies (then 0008, the session indexes, and 0009, the views), and creates every collection with its strict validator, its named indexes and TTLs', async () => {
+    assert.deepEqual(applied.slice(-3), ['0007-tools-collections', '0008-session-indexes', '0009-read-views']);
     for (const name of tools.collections) {
       const [info] = await db.listCollections({ name }).toArray();
       assert.ok(info, name);

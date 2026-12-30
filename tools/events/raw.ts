@@ -35,7 +35,7 @@ export function stanzaKey(id: unknown): string | null {
 const idOf = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 && v.length <= MAX_ID ? v : null);
 
 /** True for the types whose body is text: a text, or an image's caption (rules/gate.js). */
-const textual = (type: string): boolean => type === 'chat' || type === 'text' || type === 'image';
+export const textual = (type: string): boolean => type === 'chat' || type === 'text' || type === 'image';
 
 /** The raw of an OpenWA message payload, read as rules/gate.js wakeRequest reads it; null without a usable id, chat or sender. Any truthy isForwarded counts as forwarded. */
 export function waRawFromMessage(msg: unknown): WaRaw | null {

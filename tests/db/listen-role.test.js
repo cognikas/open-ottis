@@ -1,6 +1,7 @@
-// The listener's Mongo user (docs/phase-3.md §5), offline: infra/mongo/init.js gives ottis_listen the role ottisListen on
-// ottis_test only (ottis comes with P4c): insert on events, find on the 8 policy collections and the tools' actions, nothing
-// else. The user is optional (an empty secret skips it, a blank one strips roles, a shared password is refused). Fake secrets only.
+// The listener's Mongo user (docs/phase-3.md §5, §6), offline: infra/mongo/init.js gives ottis_listen the role ottisListen on
+// ottis and ottis_test: insert on events, find on the 8 policy collections and on migration 0009's two views, nothing else
+// (not the actions or events under the views). The user is optional (an empty secret skips it, a blank one strips roles,
+// a shared password is refused). Fake secrets only.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -13,7 +14,7 @@ const POLICY = Object.keys(COLLECTIONS);
 const isListenUser = (c) => c.createUser === 'ottis_listen' || c.updateUser === 'ottis_listen';
 
 describe('ottisListen and ottis_listen (mongo-init)', () => {
-  test('ottis_test only: insert on events, find on the policy and the actions, nothing else; nothing on ottis before P4c', () => {
+  test('on ottis and ottis_test: insert on events, find on the policy and the two views, nothing else', () => {
     const commands = runInit();
     const role = commands.find((c) => c.createRole === 'ottisListen');
     assert.ok(role, 'init.js creates the ottisListen role');
@@ -21,17 +22,20 @@ describe('ottisListen and ottis_listen (mongo-init)', () => {
     // No inherited roles: the privileges below are all it has.
     assert.deepEqual(role.roles, []);
     const privs = privilegesOf(role);
-    // a listener event's sender is taken as written: no grant on the live database until P4c
-    assert.deepEqual([...privs.keys()], ['ottis_test']);
-    assert.ok(!role.privileges.some((p) => p.resource.db === 'ottis' || p.resource.db === ''), 'nothing on ottis or any database');
+    assert.deepEqual([...privs.keys()], ['ottis', 'ottis_test']);
+    assert.ok(!role.privileges.some((p) => p.resource.db === '' || p.resource.collection === ''), 'nothing on a whole database');
     assert.equal(POLICY.length, 8);
     const expected = {
       [TOOLS_LIST.shared.events]: ['insert'],
       ...Object.fromEntries(POLICY.map((c) => [c, ['find']])),
-      [TOOLS_LIST.tools.actions]: ['find'],
+      [TOOLS_LIST.views.listenSentActions]: ['find'],
+      [TOOLS_LIST.views.listenEvents]: ['find'],
     };
-    assert.deepEqual(Object.fromEntries(privs.get('ottis_test')), expected);
-    assert.ok(!privs.get('ottis_test').has(TOOLS_LIST.tools.state), 'never the Stop switch');
+    for (const db of ['ottis', 'ottis_test']) {
+      assert.deepEqual(Object.fromEntries(privs.get(db)), expected, db);
+      // the collections under the views, the Stop switch, the questions: never
+      for (const c of [TOOLS_LIST.tools.actions, TOOLS_LIST.tools.state, TOOLS_LIST.tools.questions, TOOLS_LIST.views.loopNames]) assert.ok(!privs.get(db).has(c), `${db}.${c}`);
+    }
   });
 
   for (const [label, content] of [

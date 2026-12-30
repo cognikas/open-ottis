@@ -692,7 +692,7 @@ describe('events the tools insert in shadow', () => {
     for (const [mode, stamp] of [['shadow', true], ['live', undefined]]) {
       const s = sendEnv({ mode });
       s.mem.docs(TALK).push({ _id: new ObjectId(), userId: s.carlosUser.toHexString(), text: 'Ottis, what is on my list?', at: new Date(NOW.getTime() - MIN) });
-      const intake = createIntake({ db: () => s.db, policy: policyOf(s), audit: async () => 'written', sealKey: () => SEAL, now: () => s.clock.now, mode });
+      const intake = createIntake({ db: () => s.db, policy: policyOf(s), audit: async () => 'written', sealKey: () => SEAL, now: () => s.clock.now, mode, openwa: s.openwa });
       assert.equal(await intake.pollTalk(), 1, mode);
       const [e] = s.mem.docs('events');
       assert.deepEqual([e.kind, e.source, e.shadow], ['carlos-session', 'tools', stamp], mode);

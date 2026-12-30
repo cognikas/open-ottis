@@ -251,7 +251,7 @@ export async function dryWorld({ adb, toolsDb = adb, injectDb = adb }) {
   const openwa = createFakeOpenWa(wa);
   const hashKey = () => HASH_KEY;
   const asks = createAsks({ db: dbFn, openwa, mode: 'fake', raise, audit, policy, hashKey, now: nowD, mediaDir });
-  const evs = createEvents({ db: dbFn, policy, raise, audit, hashKey, now: nowD, matchQuestion: asks.matchQuestion, mode: 'fake' });
+  const evs = createEvents({ db: dbFn, policy, raise, audit, hashKey, now: nowD, matchQuestion: asks.matchQuestion, mode: 'fake', openwa });
   const gate = createTokenGate({ db: dbFn, audit, raise, now: () => clockMs });
   const handlers = createHandlers({ db: dbFn, openwa, mode: 'fake', raise, onAsk: asks.onAsk, now: nowD });
   const sessions = createSessionApi({ db: dbFn, openwa, mode: 'fake', policy, audit, raise, hashKey, onAsk: asks.onAsk, recheck: (a, need) => gate.check(a, need, { count: false }), mediaDir, now: nowD, pollMs: 20 });

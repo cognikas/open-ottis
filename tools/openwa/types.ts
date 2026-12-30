@@ -102,6 +102,8 @@ export interface QuotedMessage {
   author: string | null;
   /** From the OpenWA id: true for Ottis's own message, null when the id does not say. */
   fromMe: boolean | null;
+  /** The quoted message's type, lower case; 'chat' when OpenWA names none (as tools/events/raw.ts reads a quote). */
+  type: string;
 }
 
 export interface WaMessage {
@@ -236,7 +238,8 @@ function quotedOf(v: unknown): QuotedMessage | null {
   if (!key) return null;
   const parts = idParts(q.id);
   const author = person(q.author) ?? person(parts.participant) ?? (parts.fromMe === false ? person(parts.remote) : null);
-  return { key, body: typeof q.body === 'string' ? q.body.slice(0, MAX_BODY) : '', author, fromMe: parts.fromMe };
+  const type = typeof q.type === 'string' ? q.type.toLowerCase().slice(0, 40) : 'chat';
+  return { key, body: typeof q.body === 'string' ? q.body.slice(0, MAX_BODY) : '', author, fromMe: parts.fromMe, type };
 }
 
 /** One message of OpenWA's chat history in the adapter's shape, or null when it has no usable key. `chat` is the chat that was read. */
@@ -248,7 +251,9 @@ export function normalizeMessage(raw: unknown, chat: string): WaMessage | null {
   const type = (typeof m.type === 'string' ? m.type.toLowerCase() : '').slice(0, 40) || 'unknown';
   // As rules/gate.js: text, or an image's caption; other media bodies are never read as text.
   const body = typeof m.body === 'string' && (TEXT_TYPES.has(type) || type === 'image') ? m.body.slice(0, MAX_BODY) : '';
-  const mentions = Array.isArray(m.mentionedIds) ? m.mentionedIds.map(person).filter((p): p is string => p !== null).slice(0, MAX_MENTIONS) : [];
+  // the list rules/gate.js and tools/events/raw.ts read: mentionedJidList, else mentionedIds; people only
+  const mentionList = Array.isArray(m.mentionedJidList) ? m.mentionedJidList : m.mentionedIds;
+  const mentions = Array.isArray(mentionList) ? mentionList.map(person).filter((p): p is string => p !== null).slice(0, MAX_MENTIONS) : [];
   const media = asRecord(m.media);
   return {
     key,

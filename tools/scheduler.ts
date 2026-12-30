@@ -14,7 +14,7 @@ import type { RaiseAlert } from './alerts.ts';
 import { auditOutcome } from './audit.ts';
 import type { AuditWriter } from './audit.ts';
 import type { PolicyHolder, LoadedPolicy } from './policy.ts';
-import { eventActor } from './events/actor.ts';
+import { standingActor } from './events/actor.ts';
 import { insertToolEvent } from './events/insert.ts';
 import { ACTIONS, DAY_MS, EVENTS, expiresAtFor, newEventId, TEST_DB, timeZoneOf } from './events/model.ts';
 import type { ClaimKey } from './events/claims.ts';
@@ -225,7 +225,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
   async function eventOf(db: Db, id: string, dir: Directory, now: Date): Promise<KnownEvent | null> {
     const doc = await db.collection<Record<string, unknown>>(EVENTS).findOne({ _id: id } as never, { projection: KNOWN_PROJECTION });
     if (!doc || !hasIntakeSeal(deps.sealKey(), doc as never)) return null;
-    const a = await eventActor(doc as never, { db, directory: dir, now, testDb: db.databaseName === TEST_DB });
+    const a = await standingActor(doc as never, { db, directory: dir, now, testDb: db.databaseName === TEST_DB });
     if (!a.ok) return null;
     const known = Object.fromEntries(KNOWN_FIELDS.filter((f) => f in doc).map((f) => [f, doc[f]])) as unknown as KnownDoc;
     return { id, doc: known, actor: a.actor, claim: null };

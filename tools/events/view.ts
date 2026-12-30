@@ -63,12 +63,19 @@ export async function sentByOttis(db: Db, key: string): Promise<boolean> {
   return false;
 }
 
+/** Where isFollowUp reads Ottis's sent actions and the earlier events: the collections, or the listener's views of them (migration 0009). */
+export interface FollowUpSources {
+  actions: string;
+  events: string;
+}
+const COLLECTIONS: FollowUpSources = Object.freeze({ actions: ACTIONS, events: EVENTS });
+
 /** A follow-up: Ottis sent in this chat within the window before this message, under an earlier addressed event from the same sender (read from the actions, never the event's outcome). */
-export async function isFollowUp(db: Db, event: Pick<EventDoc, '_id' | 'at'>, chatId: string, sender: string, windowSec: unknown): Promise<boolean> {
+export async function isFollowUp(db: Db, event: Pick<EventDoc, '_id' | 'at'>, chatId: string, sender: string, windowSec: unknown, from: FollowUpSources = COLLECTIONS): Promise<boolean> {
   if (!Number.isSafeInteger(windowSec) || (windowSec as number) <= 0) return false;
   const at = event.at.getTime();
   const sent = await db
-    .collection(ACTIONS)
+    .collection(from.actions)
     .find({ status: 'sent', chatId, sentAt: { $gte: new Date(at - (windowSec as number) * 1000), $lte: event.at }, eventId: { $ne: event._id } }, { projection: { eventId: 1 } })
     .sort({ sentAt: -1 })
     .limit(FOLLOW_UP_ACTIONS)
@@ -76,7 +83,7 @@ export async function isFollowUp(db: Db, event: Pick<EventDoc, '_id' | 'at'>, ch
   const eventIds = [...new Set(sent.map((a) => a.eventId).filter((id): id is string => typeof id === 'string'))];
   if (!eventIds.length) return false;
   const prior = await db
-    .collection<EventDoc>(EVENTS)
+    .collection<EventDoc>(from.events)
     .findOne({ _id: { $in: eventIds }, chatId, addressed: true, 'raw.sender': sender, at: { $gte: cutoff(event.at), $lte: event.at } }, { projection: { _id: 1 } });
   return prior !== null;
 }
@@ -85,7 +92,7 @@ export async function isFollowUp(db: Db, event: Pick<EventDoc, '_id' | 'at'>, ch
 const nameOf = safeName;
 
 /** Who wrote the quoted message (its author field, else its serialized id), or null when no person can be named; and whether it was Ottis's. */
-function quotedAuthor(q: WaQuoted): { author: string | null; fromMe: boolean | null } {
+export function quotedAuthor(q: WaQuoted): { author: string | null; fromMe: boolean | null } {
   const parts = q.id.split('_');
   const fromMe = parts.length >= 3 && (parts[0] === 'true' || parts[0] === 'false') ? parts[0] === 'true' : null;
   const author = [q.author, fromMe === null ? null : parts[3], fromMe === false ? parts[1] : null].find((v) => typeof v === 'string' && PERSON_ID.test(v));
@@ -107,8 +114,10 @@ async function waFacts(event: EventDoc, actor: Actor, ctx: FactsContext): Promis
   const dir = ctx.directory;
   const chat = chatOf(dir, raw.chat);
   if (!chat) return fail('unknown-chat');
-  // Step 1: the key must name this very message in this chat, so one message is one event.
-  if (event.dedupeKey !== waDedupeKey(chat._id, raw) && event.dedupeKey !== waDedupeKey(raw.chat, raw)) return fail('dedupe-key');
+  // Step 1: the key must name this very message in this chat, so one message is one event. A listener's names the chat by
+  // its directory id only (as harness/listener/admit.js writes it), so the same message cannot come in twice under two keys.
+  const keyed = event.dedupeKey === waDedupeKey(chat._id, raw) || (event.source !== 'listener' && event.dedupeKey === waDedupeKey(raw.chat, raw));
+  if (!keyed) return fail('dedupe-key');
   const key = stanzaKey(raw.id) as string;
   const quotedKey = raw.quoted ? stanzaKey(raw.quoted.id) : null;
   const quotesOttis = quotedKey !== null && (await sentByOttis(ctx.db, quotedKey));

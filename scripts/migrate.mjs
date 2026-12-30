@@ -21,10 +21,11 @@ const client = new MongoClient(`mongodb://${host}:${port}/ottis?directConnection
 
 try {
   await client.connect();
-  const { applied, validators, lockedRules } = await migrate(client.db('ottis'));
+  const { applied, validators, lockedRules, views } = await migrate(client.db('ottis'));
   console.log(`migrate: applied ${applied.length ? applied.join(', ') : 'nothing'}`);
   console.log(`migrate: validators synced (model ${validators.modelHash.slice(0, 12)})`);
   console.log(`migrate: locked rules upserted ${lockedRules.upserted}, changed ${lockedRules.modified}`);
+  console.log(`migrate: views checked ${views.checked}, put back ${views.fixed}`);
 } catch (err) {
   console.error(`migrate: failed: ${err.name}: ${err.message}`);
   process.exitCode = 1;

@@ -144,7 +144,7 @@ const SCHEMAS = {
       at: {},
       type: { const: 'event.refused' },
       eventId: str(EVENT_ID, 30),
-      code: { enum: ['refused-insert', 'intake-error'] },
+      code: { enum: ['refused-insert', 'intake-error', 'unconfirmed'] },
       // insert: an unsealed event replaced (tools/events/insert.ts).
       where: { enum: ['insert', 'intake', 'take', 'lease', 'model-call', 'done', 'call'] },
     },
