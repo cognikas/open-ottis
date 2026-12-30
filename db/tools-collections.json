@@ -1,5 +1,5 @@
 {
-  "$comment": "The one list of the tools service's collections in the ottis database (docs/phase-2b.md, section 14): `shared`, the event queue and the box client's state, which the tools, the loop and the panel share; `tools`, the tools service's own (ottistools_*). Read by init.js (roles ottisTools and ottisLoop, and ottisPanel's additions) and checked against migration 0007 by tests/db/tools-collections.test.js. Mongo cannot grant by prefix, so every name is listed. The panel's presence collection is in db/panel-collections.json (0007 creates it).",
+  "$comment": "The one list of the tools service's collections in the ottis database (docs/phase-2b.md, section 14): `shared`, the event queue and the box client's state, which the tools, the loop and the panel share; `tools`, the tools service's own (ottistools_*). Read by init.js (roles ottisTools and ottisLoop, and ottisPanel's additions) and checked against migration 0007 by tests/db/tools-collections.test.js. Mongo cannot grant by prefix, so every name is listed. The panel's presence collection is in db/panel-collections.json (0007 creates it). `views`: read-only views made by migration 0009 (docs/phase-3.md, section 6), granted to the listener (ottisListen) and the loop (ottisLoop) in place of the collections under them.",
   "shared": {
     "events": "events",
     "boxState": "box_state"
@@ -16,5 +16,10 @@
     "audit": "ottistools_audit",
     "state": "ottistools_state",
     "rateLimit": "ottistools_ratelimit"
+  },
+  "views": {
+    "listenSentActions": "listen_sent_actions",
+    "listenEvents": "listen_events",
+    "loopNames": "loop_names"
   }
 }

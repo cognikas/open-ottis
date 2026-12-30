@@ -1,16 +1,16 @@
-// The listener's reads (docs/phase-3.md §5), within its grants (infra/mongo/init.js, ottisListen): the policy,
-// cached; which of a message's keys Ottis sent; the follow-up window. Never the Stop switch: paused is always false.
+// The listener's reads (docs/phase-3.md §5, §6), within its grants (infra/mongo/init.js, ottisListen): the policy,
+// cached; which of a message's keys Ottis sent; the follow-up window. Ottis's sends and the earlier events come from the
+// read-only views listen_sent_actions and listen_events; the follow-up is the tools' own rule, run on the views.
+// Never the Stop switch: paused is always false.
 import { loadPolicy as loadFromDb } from '../../db/load-policy.js';
-import { ACTIONS, MAX_AGE_MS } from '../../tools/events/model.ts';
+import { LISTEN_EVENTS, LISTEN_SENT_ACTIONS } from '../../tools/events/model.ts';
+import { isFollowUp as followUpRule } from '../../tools/events/view.ts';
 
 /** How long a loaded policy is used before it is read again; also the wait after a failed read. */
 export const POLICY_REFRESH_MS = 30_000;
 /** A policy that keeps failing to reload is logged as stale once every this many tries. */
 export const STALE_EVERY = 10;
-/** The latest sends in the window that a follow-up looks through (as tools/events/view.ts). */
-export const FOLLOW_UP_ACTIONS = 20;
-/** Inserted events kept for the follow-up, at most. */
-export const MAX_REMEMBERED = 10_000;
+const VIEWS = Object.freeze({ actions: LISTEN_SENT_ACTIONS, events: LISTEN_EVENTS });
 
 // an error's name, logged only as a plain word
 const nameOf = (err) => (typeof err?.name === 'string' && /^[A-Za-z_-]{1,40}$/.test(err.name) ? err.name : 'other');
@@ -22,16 +22,13 @@ export class PolicyUnavailableError extends Error {
 
 /**
  * @param deps {{db, now?: () => Date, log?: (line: object) => void, refreshMs?: number, load?: (db) => Promise<{ruleset, directory}>}}
- * @returns {{loadPolicy, sentKeys, state, remember, remembered: () => number}}
+ * @returns {{loadPolicy, sentKeys, isFollowUp, state}}
  */
 export function createReads({ db, now = () => new Date(), log = () => {}, refreshMs = POLICY_REFRESH_MS, load = loadFromDb }) {
   let current = null;
   let goodAt = 0;
   let triedAt = -Infinity;
   let failures = 0;
-  // the events this process inserted, for the follow-up: by chat, id -> {sender, at}; and all ids, oldest first
-  const byChat = new Map();
-  const order = new Map();
   const say = (line) => {
     try { log(line); } catch { /* a broken log never stops the reads */ }
   };
@@ -65,32 +62,20 @@ export function createReads({ db, now = () => new Date(), log = () => {}, refres
     if (!wanted.length) return [];
     const chat = (await loadPolicy()).directory.chatByWaId(chatWaId);
     if (!chat) return [];
-    const rows = await db.collection(ACTIONS).find({ chatId: chat._id, sentKeys: { $in: wanted } }, { projection: { _id: 0, sentKeys: 1 } }).toArray();
+    const rows = await db.collection(LISTEN_SENT_ACTIONS).find({ chatId: chat._id, sentKeys: { $in: wanted } }, { projection: { _id: 0, sentKeys: 1 } }).toArray();
     const sent = new Set(rows.flatMap((r) => (Array.isArray(r.sentKeys) ? r.sentKeys : [])));
     return wanted.filter((k) => sent.has(k));
   }
 
   /**
-   * A follow-up (tools/events/view.ts isFollowUp), from the message's time `at`: Ottis sent in this chat within the
-   * window before it, under an earlier event of this sender. The listener cannot read events: it knows the ones it inserted.
+   * A follow-up, from the message's time `at`: tools/events/view.ts isFollowUp over the views. The message has no event
+   * yet, so there is none to leave out (an empty id).
    */
   async function isFollowUp(chatWaId, sender, at) {
     const { directory } = await loadPolicy();
-    const windowSec = directory.settings?.followUpWindowSec;
     const chat = directory.chatByWaId(chatWaId);
-    if (!chat || !(at instanceof Date) || !Number.isSafeInteger(windowSec) || windowSec <= 0) return false;
-    const mine = new Set();
-    for (const [id, e] of byChat.get(chat._id) ?? []) {
-      if (e.sender === sender && e.at <= at.getTime() && e.at >= at.getTime() - MAX_AGE_MS) mine.add(id);
-    }
-    if (!mine.size) return false;
-    const sent = await db
-      .collection(ACTIONS)
-      .find({ status: 'sent', chatId: chat._id, sentAt: { $gte: new Date(at.getTime() - windowSec * 1000), $lte: at } }, { projection: { _id: 0, eventId: 1 } })
-      .sort({ sentAt: -1 })
-      .limit(FOLLOW_UP_ACTIONS)
-      .toArray();
-    return sent.some((a) => mine.has(a.eventId));
+    if (!chat || !(at instanceof Date)) return false;
+    return followUpRule(db, { _id: '', at }, chat._id, sender, directory.settings?.followUpWindowSec, VIEWS);
   }
 
   /** The gate's other inputs: the follow-up; never paused (while stopped, events queue); no rate limit. */
@@ -98,28 +83,5 @@ export function createReads({ db, now = () => new Date(), log = () => {}, refres
     return { isFollowUp: await isFollowUp(chatWaId, sender, at), paused: false, rateLimited: null };
   }
 
-  function forget(id) {
-    const chat = order.get(id)?.chat;
-    order.delete(id);
-    const list = byChat.get(chat);
-    list?.delete(id);
-    if (list?.size === 0) byChat.delete(chat);
-  }
-
-  /** Called after an event is inserted: kept for 24 h (the age an event can be acted on), at most MAX_REMEMBERED. */
-  function remember(doc) {
-    const chat = current?.directory.chatByWaId(doc?.raw?.chat);
-    if (!chat || typeof doc._id !== 'string' || !(doc.at instanceof Date)) return;
-    const at = doc.at.getTime();
-    if (!byChat.has(chat._id)) byChat.set(chat._id, new Map());
-    byChat.get(chat._id).set(doc._id, { sender: doc.raw.sender, at });
-    order.set(doc._id, { chat: chat._id, at });
-    const oldest = now().getTime() - MAX_AGE_MS;
-    for (const [id, e] of order) {
-      if (order.size <= MAX_REMEMBERED && e.at >= oldest) break;
-      forget(id);
-    }
-  }
-
-  return { loadPolicy, sentKeys, state, remember, remembered: () => order.size };
+  return { loadPolicy, sentKeys, isFollowUp, state };
 }

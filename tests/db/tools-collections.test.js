@@ -4,6 +4,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import tools from '../../db/migrations/0007-tools-collections.js';
+import readViews from '../../db/migrations/0009-read-views.js';
 import { COLLECTIONS as POLICY, POLICY_APPLIED, POLICY_META } from '../../db/collections.js';
 import { FAKE_SECRET, PANEL_LIST, TOOLS_LIST, privilegesOf, runInit } from '../infra/run-init.js';
 
@@ -50,6 +51,21 @@ describe('tools collections: one list (db/tools-collections.json)', () => {
     assert.equal(TOOLS_LIST.tools.audit, 'ottistools_audit');
     assert.equal(TOOLS_LIST.tools.state, 'ottistools_state');
     assert.equal(PANEL_LIST.panel.presence, 'ottismanager_presence');
+  });
+
+  test('views: three plain names, none a collection of any list, the very names migration 0009 makes', () => {
+    assert.deepEqual(TOOLS_LIST.views, { listenSentActions: 'listen_sent_actions', listenEvents: 'listen_events', loopNames: 'loop_names' });
+    const views = Object.values(TOOLS_LIST.views);
+    assert.deepEqual(Object.keys(readViews.views).sort(), [...views].sort());
+    for (const n of views) {
+      assert.ok(!ALL.includes(n) && !PANEL_NAMES.includes(n) && !(n in POLICY) && n !== POLICY_META && n !== POLICY_APPLIED && n !== 'migrations', n);
+    }
+    // each over the collection its readers may not read
+    assert.deepEqual(Object.fromEntries(Object.entries(readViews.views).map(([n, v]) => [n, v.viewOn])), {
+      listen_sent_actions: TOOLS_LIST.tools.actions,
+      listen_events: TOOLS_LIST.shared.events,
+      loop_names: 'persons',
+    });
   });
 
   test('the root package exports the list, like the panel list', () => {
@@ -161,7 +177,7 @@ describe('mongo-init roles for the tools service and the loop', () => {
     }
   });
 
-  test('ottisLoop: find, insert and update on box_state, nothing else (no access to the events)', () => {
+  test('ottisLoop: find, insert and update on box_state, find on the view loop_names, nothing else (no events, no persons)', () => {
     const commands = runInit();
     const role = commands.find((c) => c.createRole === 'ottisLoop');
     assert.ok(role, 'init.js creates the ottisLoop role');
@@ -169,7 +185,7 @@ describe('mongo-init roles for the tools service and the loop', () => {
     const privs = privilegesOf(role);
     assert.deepEqual([...privs.keys()].sort(), DBS);
     for (const db of DBS) {
-      assert.deepEqual(Object.fromEntries(privs.get(db)), { box_state: ['find', 'insert', 'update'] }, db);
+      assert.deepEqual(Object.fromEntries(privs.get(db)), { box_state: ['find', 'insert', 'update'], [TOOLS_LIST.views.loopNames]: ['find'] }, db);
     }
   });
 
@@ -291,6 +307,11 @@ describe('mongo-init roles for the tools service and the loop', () => {
     ['a name listed twice', (l) => ({ ...l, tools: { ...l.tools, media: 'ottistools_actions' } })],
     ['no audit entry', (l) => ({ ...l, tools: Object.fromEntries(Object.entries(l.tools).filter(([k]) => k !== 'audit')) })],
     ['no shared section', (l) => ({ tools: l.tools })],
+    ['no views section', (l) => ({ shared: l.shared, tools: l.tools })],
+    ['a view named as a collection', (l) => ({ ...l, views: { ...l.views, loopNames: 'persons' } })],
+    ['a view named as a tools collection', (l) => ({ ...l, views: { ...l.views, listenEvents: 'events' } })],
+    ['a view with a reserved prefix', (l) => ({ ...l, views: { ...l.views, listenEvents: 'ottistools_events' } })],
+    ['a view listed twice', (l) => ({ ...l, views: { ...l.views, loopNames: 'listen_events' } })],
   ]) {
     test(`mongo-init stops on a bad tools list: ${label}`, () => {
       const files = { '/ottis-infra/tools-collections.json': JSON.stringify(edit(TOOLS_LIST)) };

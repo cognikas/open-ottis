@@ -338,7 +338,7 @@ describe('reads', () => {
     }
     const all = await http.messages(GROUP);
     assert.equal(all.length, 5);
-    assert.deepEqual(all[4].quoted, { key: keys[0], body: 'hello all', author: DM, fromMe: false });
+    assert.deepEqual(all[4].quoted, { key: keys[0], body: 'hello all', author: DM, fromMe: false, type: 'chat' });
     assert.equal(all[4].isForwarded, true);
     assert.deepEqual(all[1].mentions, [DM]);
     assert.equal(all[3].body, '', 'a document body is never read as text');

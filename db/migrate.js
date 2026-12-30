@@ -1,7 +1,11 @@
-// Runs pending migrations in order, then syncValidators (docs/phase-1.md §7).
+// Runs pending migrations in order, then syncValidators (docs/phase-1.md §7), then puts back the locked rules and the read-only views.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
 import { COLLECTIONS } from './collections.js';
+// The latest definition of every view: a later migration that changes or adds a view must move this import to itself
+// (or export the views from one module both use), else assertViews puts the old definition back on every run.
+import readViews from './migrations/0009-read-views.js';
 import { defaultRules } from '../rules/index.js';
 import { toMongoSchema } from './to-mongo-schema.js';
 
@@ -68,9 +72,28 @@ export async function assertLockedRules(db) {
 }
 
 /**
+ * Puts back each read-only view as its latest migration defines it (docs/phase-3.md §6: they are what the listener and
+ * the loop may read); writes nothing for a view that matches. A collection holding a view's name stops the run.
+ */
+export async function assertViews(db, views = readViews.views) {
+  const found = new Map((await db.listCollections({ name: { $in: Object.keys(views) } }).toArray()).map((c) => [c.name, c]));
+  const result = { checked: 0, fixed: 0 };
+  for (const [name, { viewOn, pipeline }] of Object.entries(views)) {
+    const c = found.get(name);
+    result.checked += 1;
+    if (c && c.type !== 'view') throw new Error(`${name} exists and is not a view; stopping`);
+    if (c && c.options?.viewOn === viewOn && isDeepStrictEqual(c.options?.pipeline, pipeline)) continue;
+    if (c) await db.command({ collMod: name, viewOn, pipeline });
+    else await db.createCollection(name, { viewOn, pipeline });
+    result.fixed += 1;
+  }
+  return result;
+}
+
+/**
  * @param db  a mongodb Db
  * @param opts.migrations  override the migration list (tests)
- * @returns {{ applied: string[], validators: { modelHash: string }, lockedRules: { upserted, modified } }}
+ * @returns {{ applied: string[], validators: { modelHash: string }, lockedRules: { upserted, modified }, views: { checked, fixed } }}
  */
 export async function migrate(db, { migrations } = {}) {
   const list = migrations ?? (await loadMigrations());
@@ -97,5 +120,6 @@ export async function migrate(db, { migrations } = {}) {
   }
   const validators = await syncValidators(db);
   const lockedRules = await assertLockedRules(db);
-  return { applied, validators, lockedRules };
+  const views = await assertViews(db);
+  return { applied, validators, lockedRules, views };
 }

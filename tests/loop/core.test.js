@@ -205,6 +205,19 @@ describe('the caps and the box failing', () => {
     assert.deepEqual([r.state, r.outcome, tools.takes], ['ran', 'acted', 1]);
     assert.deepEqual(await loop.next(), { state: 'idle' });
   });
+
+  test('a system given as a function is asked once per event, so each event gets the latest text', async () => {
+    const tools = fakeTools({ queue: [{ eventId: EVENT, view: VIEW }, { eventId: 'evt:20261209-fakeloop002', view: VIEW }] });
+    const box = fakeBox([sends(), sends('s2')]);
+    let version = 1;
+    let asked = 0;
+    const loop = createLoop({ tools, box, system: () => (asked += 1, `fake system words ${version}`), log: () => {} });
+    assert.equal((await loop.next()).state, 'ran');
+    version = 2;
+    assert.equal((await loop.next()).state, 'ran');
+    assert.deepEqual(box.inputs.map((i) => i.system), ['fake system words 1', 'fake system words 2']);
+    assert.equal(asked, 2);
+  });
 });
 
 describe('the wake log and the definitions', () => {

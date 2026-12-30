@@ -12,6 +12,9 @@ export const TALK: string = list.tools.talk;
 /** The userId of the talk lines the tools write themselves; a Better Auth id is never this, so the talk poll never reads such a line. */
 export const TOOLS_TALK_AUTHOR = 'ottis';
 export const USERS: string = panelList.betterAuth.user;
+/** The listener's read-only views (migration 0009, docs/phase-3.md §6): Ottis's sent actions, and the events' follow-up fields. The tools read the collections. */
+export const LISTEN_SENT_ACTIONS: string = list.views.listenSentActions;
+export const LISTEN_EVENTS: string = list.views.listenEvents;
 
 /** The only database whose events may come from the injector (docs/phase-2b.md §4.1). */
 export const TEST_DB = 'ottis_test';

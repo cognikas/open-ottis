@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRunner } from '../../harness/loop/run.js';
-import { LoopConfigError, loadSystem, readConfig, runProcess } from '../../harness/loop/main.js';
+import { LoopConfigError, readConfig, readSoul, runProcess, systemPrompt } from '../../harness/loop/main.js';
 import { buildSystemPrompt } from '../../harness/prompts/system.js';
 
 const T = { idleMs: 100, maxIdleMs: 400, errorBackoffMs: 10, maxErrorBackoffMs: 40 };
@@ -137,13 +137,14 @@ test('the soul file is read once, placed first, and absent means no soul', () =>
   try {
     const file = join(dir, 'soul.txt');
     writeFileSync(file, 'FAKE SOUL LINE\n');
-    const system = loadSystem(file);
+    const soul = readSoul(file);
+    const system = systemPrompt(soul);
     assert.ok(system.startsWith('FAKE SOUL LINE'));
     assert.equal(system, buildSystemPrompt({ soul: 'FAKE SOUL LINE' }));
     writeFileSync(file, 'CHANGED');
-    assert.ok(system.startsWith('FAKE SOUL LINE'));
-    assert.equal(loadSystem(null), buildSystemPrompt({}));
-    assert.throws(() => loadSystem(join(dir, 'missing.txt')), LoopConfigError);
+    assert.ok(systemPrompt(soul).startsWith('FAKE SOUL LINE'), 'read once: a later change is not seen');
+    assert.equal(systemPrompt(readSoul(null)), buildSystemPrompt({}));
+    assert.throws(() => readSoul(join(dir, 'missing.txt')), LoopConfigError);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -180,7 +181,7 @@ test('an empty soul file is a config error', () => {
   try {
     const file = join(dir, 'empty.txt');
     writeFileSync(file, '  \n');
-    assert.throws(() => loadSystem(file), /OTTIS_SOUL_FILE is empty/);
+    assert.throws(() => readSoul(file), /OTTIS_SOUL_FILE is empty/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

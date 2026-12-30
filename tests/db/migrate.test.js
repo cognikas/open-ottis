@@ -42,7 +42,7 @@ describe('db migrate (ottis_test)', { skip: !enabled && 'set OTTIS_TEST_DB=1 (pn
 
   test('migrations apply, in order', async () => {
     const r = await migrate(db);
-    assert.deepEqual(r.applied, ['0001-collections', '0002-indexes', '0003-session-aliases-unique', '0004-panel-collections', '0005-proposals', '0006-proposal-before', '0007-tools-collections', '0008-session-indexes']);
+    assert.deepEqual(r.applied, ['0001-collections', '0002-indexes', '0003-session-aliases-unique', '0004-panel-collections', '0005-proposals', '0006-proposal-before', '0007-tools-collections', '0008-session-indexes', '0009-read-views']);
     const rec = await db.collection('migrations').find({ _id: { $ne: 'validators' } }).sort({ _id: 1 }).toArray();
     assert.deepEqual(rec.map((d) => d._id), r.applied);
     assert.ok(rec.every((d) => d.appliedAt instanceof Date && /^[0-9a-f]{64}$/.test(d.checksum) && d.checksumAlgo === 'file-sha256'));

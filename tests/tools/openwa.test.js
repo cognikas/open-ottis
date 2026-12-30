@@ -90,7 +90,7 @@ describe('normalized messages and chats', () => {
       type: 'chat',
       body: 'see you at noon',
       timestamp: 1_700_000_000,
-      quoted: { key: quotedKey, body: 'when?', author: DM, fromMe: false },
+      quoted: { key: quotedKey, body: 'when?', author: DM, fromMe: false, type: 'chat' },
       mentions: [DM],
       isForwarded: false,
       hasMedia: false,
@@ -101,12 +101,12 @@ describe('normalized messages and chats', () => {
 
   test("a quote of one's own message says fromMe and names no author; a bare key says neither", () => {
     const own = normalizeMessage({ id: id(false, DM, KEY), from: DM, type: 'text', body: 'ok', quotedMessage: { id: id(true, DM, `FC${'0'.repeat(13)}3`), body: 'sent' } }, DM);
-    assert.deepEqual(own.quoted, { key: `FC${'0'.repeat(13)}3`, body: 'sent', author: null, fromMe: true });
+    assert.deepEqual(own.quoted, { key: `FC${'0'.repeat(13)}3`, body: 'sent', author: null, fromMe: true, type: 'chat' });
     const theirs = normalizeMessage({ id: id(true, DM, KEY), from: FAKE_SELF, type: 'text', body: 'ok', fromMe: true, quotedMessage: { id: id(false, DM, `FC${'0'.repeat(13)}4`), body: 'q' } }, DM);
     assert.equal(theirs.quoted.author, DM);
     assert.equal(theirs.fromMe, true);
     const bare = normalizeMessage({ id: KEY, type: 'text', body: 'x', quotedMessage: { id: `FC${'0'.repeat(13)}5`, body: 'y' } }, DM);
-    assert.deepEqual(bare.quoted, { key: `FC${'0'.repeat(13)}5`, body: 'y', author: null, fromMe: null });
+    assert.deepEqual(bare.quoted, { key: `FC${'0'.repeat(13)}5`, body: 'y', author: null, fromMe: null, type: 'chat' });
   });
 
   test('media bodies are never read as text, except an image caption; any truthy isForwarded counts', () => {

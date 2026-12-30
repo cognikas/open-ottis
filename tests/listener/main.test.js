@@ -1,15 +1,18 @@
 // The listener process (harness/listener/main.js) and its reads (reads.js), offline: a fake database that grants only
-// what ottisListen grants (infra/mongo/init.js), a fake socket.io, temp key and password files. Fake chats, ids and numbers only.
+// what ottisListen grants (infra/mongo/init.js): the policy, migration 0009's two views over the actions and events it
+// cannot read, and inserts on events. A fake socket.io, temp key and password files. Fake chats, ids and numbers only.
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { COLLECTIONS } from '../../db/collections.js';
 import { ListenConfigError, main, readConfig, runListener } from '../../harness/listener/main.js';
-import { createReads, FOLLOW_UP_ACTIONS, MAX_REMEMBERED, PolicyUnavailableError, STALE_EVERY } from '../../harness/listener/reads.js';
-import { freshKey, policyDocs, waMsg, WA } from '../tools/events-helpers.js';
+import { createReads, PolicyUnavailableError, STALE_EVERY } from '../../harness/listener/reads.js';
+import { LISTEN_EVENTS, LISTEN_SENT_ACTIONS } from '../../tools/events/model.ts';
+import { directory, freshKey, policyDocs, waMsg, WA } from '../tools/events-helpers.js';
+import { matches, viewRows } from './view-helpers.js';
 
 const NOW = new Date('2026-12-10T15:00:00.000Z');
 const secs = (d) => Math.floor(d.getTime() / 1000);
@@ -35,22 +38,8 @@ const ENV = Object.freeze({
 
 // --- a fake database: only ottisListen's grant ---------------------------------------------------
 
-const ACTIONS = 'ottistools_actions';
-const FINDABLE = new Set([...Object.keys(COLLECTIONS), ACTIONS]);
+const FINDABLE = new Set([...Object.keys(COLLECTIONS), LISTEN_SENT_ACTIONS, LISTEN_EVENTS]);
 const denied = () => Object.assign(new Error('not authorized'), { name: 'MongoServerError', code: 13 });
-
-function matches(doc, filter) {
-  return Object.entries(filter).every(([k, cond]) => {
-    const v = doc[k];
-    if (cond === null || typeof cond !== 'object' || cond instanceof Date) return v === cond;
-    return Object.entries(cond).every(([op, x]) => {
-      if (op === '$in') return (Array.isArray(v) ? v : [v]).some((e) => x.includes(e));
-      if (op === '$gte') return v >= x;
-      if (op === '$lte') return v <= x;
-      throw new Error(`fake db: no ${op}`);
-    });
-  });
-}
 
 function cursor(rows) {
   let out = rows;
@@ -67,19 +56,32 @@ function cursor(rows) {
 }
 
 function fakeDb() {
-  const data = { ...policyDocs(), [ACTIONS]: [] };
+  const data = policyDocs();
+  // the collections under the views: the listener never reads them itself
+  const actions = [];
   const events = [];
   const calls = [];
+  const rows = (name) => (name === LISTEN_SENT_ACTIONS ? viewRows(name, actions) : name === LISTEN_EVENTS ? viewRows(name, events) : structuredClone(data[name] ?? []));
+  const chats = directory();
   const db = {
-    actions: data[ACTIONS],
+    actions,
     events,
     calls,
+    /** Intake's part, as the tools do it: each event not yet taken in gets its chat and `addressed`. */
+    intake(addressed = true) {
+      for (const e of events) if (e.chatId === undefined) Object.assign(e, { chatId: chats.chatByWaId(e.raw.chat)?._id ?? null, addressed });
+    },
     collection(name) {
       return {
         find(filter = {}) {
           calls.push(`find ${name}`);
           if (!FINDABLE.has(name)) throw denied();
-          return cursor((data[name] ?? []).filter((d) => matches(d, filter)));
+          return cursor(rows(name).filter((d) => matches(d, filter)));
+        },
+        async findOne(filter = {}) {
+          calls.push(`find ${name}`);
+          if (!FINDABLE.has(name)) throw denied();
+          return rows(name).find((d) => matches(d, filter)) ?? null;
         },
         async insertOne(doc) {
           calls.push(`insert ${name}`);
@@ -369,7 +371,8 @@ test('follow-up: Ottis sent under an earlier event of the same sender in the win
   const plain = (sender, when) => frame(good({ sender, body: 'and the other one too please', ts: secs(when) - 1 }));
   async function* script() {
     yield frame(good({ body: 'Ottis, can you check the fake invoice?' }));
-    // Ottis answered under that event, 10 s later
+    // the tools took it in (addressed), and Ottis answered under it, 10 s later
+    db.intake();
     db.actions.push(sent(db.events[0]._id, at(10_000)));
     t = at(20_000);
     yield plain(WA.partner, t);
@@ -390,6 +393,7 @@ test('follow-up: a drafted answer (shadow mode) opens no window', async () => {
   const lines = [];
   async function* script() {
     yield frame(good({ body: 'Ottis, can you check the fake invoice?' }));
+    db.intake();
     // a draft: no key, no sent time
     db.actions.push({ ...sent(db.events[0]._id, at(10_000), []), status: 'drafted', sentAt: undefined });
     t = at(20_000);
@@ -407,6 +411,7 @@ test('follow-up: measured from the message time, not from when the frame arrives
   const plain = (when) => frame(good({ body: 'and the other one too please', ts: secs(when) }));
   async function* script() {
     yield frame(good({ body: 'Ottis, can you check the fake invoice?' }));
+    db.intake();
     db.actions.push(sent(db.events[0]._id, at(10_000)));
     // written 20 s in, read 100 s in: inside the window from the message, outside from now
     t = at(100_000);
@@ -482,24 +487,41 @@ test('policy: a failed reload keeps the last good one; stale is logged with its 
   assert.deepEqual(lines.at(-1), { ev: 'policy-reloaded' });
 });
 
-test('the follow-up looks through as many sends as the tools do', () => {
-  const view = readFileSync(new URL('../../tools/events/view.ts', import.meta.url), 'utf8');
-  const m = view.match(/const FOLLOW_UP_ACTIONS = ([0-9]+);/);
-  assert.ok(m, 'tools/events/view.ts names FOLLOW_UP_ACTIONS');
-  assert.equal(FOLLOW_UP_ACTIONS, Number(m[1]));
+test('follow-up: the earlier event counts only once the tools took it in as addressed, as tools/events/view.ts reads it', async () => {
+  const db = fakeDb();
+  let t = NOW;
+  const lines = [];
+  const plain = (when) => frame(good({ body: 'and the other one too please', ts: secs(when) - 1 }));
+  async function* script() {
+    yield frame(good({ body: 'Ottis, can you check the fake invoice?' }));
+    db.actions.push(sent(db.events[0]._id, at(10_000)));
+    // not taken in yet: no chat, not addressed
+    t = at(15_000);
+    yield plain(t);
+    // taken in, not addressed (a pass-all day, an impersonation-test wake)
+    db.intake(false);
+    t = at(20_000);
+    yield plain(t);
+    db.events[0].addressed = true;
+    t = at(25_000);
+    yield plain(t);
+  }
+  await runListener({ db, frames: script(), log: (l) => lines.push(l), now: () => t });
+  const outcomes = lines.filter((l) => l.ev === 'inserted' || l.ev === 'not-woken').map((l) => `${l.ev}:${l.reason}`);
+  assert.deepEqual(outcomes, ['inserted:named', 'not-woken:not-addressed', 'not-woken:not-addressed', 'inserted:follow-up']);
 });
 
-test('memory: the inserted events are kept by chat, at most MAX_REMEMBERED, and none older than 24 h', async () => {
-  let t = NOW;
-  const chats = new Map([[WA.group, { _id: 'chat:fake-group' }], [WA.passallGroup, { _id: 'chat:fake-passall-group' }]]);
-  const reads = createReads({ db: {}, now: () => t, load: async () => ({ ruleset: {}, directory: { chatByWaId: (w) => chats.get(w) ?? null } }) });
-  await reads.loadPolicy();
-  const doc = (i, chat, when) => ({ _id: `evt:20261210-${String(i).padStart(10, 'a')}`, at: when, raw: { chat, sender: WA.partner } });
-  reads.remember(doc(0, WA.group, at(-25 * 3600 * 1000)));
-  reads.remember(doc(1, WA.group, NOW));
-  assert.equal(reads.remembered(), 1, 'older than 24 h: dropped');
-  reads.remember(doc(2, WA.unlisted, NOW));
-  assert.equal(reads.remembered(), 1, 'a chat outside the directory is not kept');
-  for (let i = 3; i < MAX_REMEMBERED + 10; i++) reads.remember(doc(i, i % 2 ? WA.group : WA.passallGroup, NOW));
-  assert.equal(reads.remembered(), MAX_REMEMBERED);
+test("follow-up: an action under another chat's event, or an event over 24 h old, opens no window", async () => {
+  const db = fakeDb();
+  const reads = createReads({ db, now: () => NOW });
+  const old = { _id: 'evt:20261209-aaaaaaaaaa', kind: 'wa-message', at: at(-25 * 3600 * 1000), raw: { chat: WA.group, sender: WA.partner }, chatId: 'chat:fake-group', addressed: true };
+  const elsewhere = { _id: 'evt:20261210-bbbbbbbbbb', kind: 'wa-message', at: at(-30_000), raw: { chat: WA.passallGroup, sender: WA.partner }, chatId: 'chat:fake-passall-group', addressed: true };
+  db.events.push(old, elsewhere);
+  db.actions.push(sent(old._id, at(-10_000)), sent(elsewhere._id, at(-10_000)));
+  assert.equal(await reads.isFollowUp(WA.group, WA.partner, NOW), false);
+  // the control: the same send under a recent event of the chat does
+  db.events.push({ ...elsewhere, _id: 'evt:20261210-cccccccccc', raw: { chat: WA.group, sender: WA.partner }, chatId: 'chat:fake-group' });
+  db.actions.push(sent('evt:20261210-cccccccccc', at(-10_000)));
+  assert.equal(await reads.isFollowUp(WA.group, WA.partner, NOW), true);
+  assert.deepEqual([...new Set(db.calls)].sort(), ['find chats', 'find grants', 'find listen_events', 'find listen_sent_actions', 'find persons', 'find relays', 'find routes', 'find rules', 'find sessions', 'find settings'].sort());
 });
