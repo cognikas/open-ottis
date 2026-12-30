@@ -74,8 +74,9 @@ const openwa = createOpenWa(cfg.openwa, { apiKey: () => openWaApiKey(sources) })
 const mode = cfg.openwa.mode;
 // Questions to the owner and panel approvals, the owner's answers at intake, their 24 h expiry.
 const asks = createAsks({ db, openwa, mode, raise, audit, policy, hashKey: () => auditKey(sources) });
-// The event step of /call, the loop's event endpoints, and intake (started after the first policy load).
-const events = createEvents({ db, policy, raise, audit, hashKey: () => auditKey(sources), matchQuestion: asks.matchQuestion, mode });
+// The event step of /call, the loop's event endpoints, and intake (started after the first policy load), which reads a
+// listener's Carlos message back from OpenWA before it gets his trust.
+const events = createEvents({ db, policy, raise, audit, hashKey: () => auditKey(sources), matchQuestion: asks.matchQuestion, mode, openwa });
 // The model tools' handlers: each call gets the policy its policy step read.
 // The box client for brief and catch_up; without addresses there is none and they show full text.
 let box: ReturnType<typeof createBoxClient> | undefined;

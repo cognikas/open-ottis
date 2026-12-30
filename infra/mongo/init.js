@@ -236,6 +236,20 @@ for (const [key, name] of [['shared.events', EVENTS], ['shared.boxState', BOX_ST
   }
 }
 
+// The read-only views of migration 0009 (docs/phase-3.md §6): plain names, none a collection's.
+const VIEWS = toolsList.views || {};
+const LISTEN_SENT_ACTIONS = VIEWS.listenSentActions;
+const LISTEN_EVENTS = VIEWS.listenEvents;
+const LOOP_NAMES = VIEWS.loopNames;
+const viewNames = [LISTEN_SENT_ACTIONS, LISTEN_EVENTS, LOOP_NAMES];
+viewNames.forEach((name, i) => {
+  const plain = typeof name === 'string' && /^[a-z]+(_[a-z]+)*$/.test(name) && !/^(ottistools|ottismanager|betterauth|system)_/.test(name);
+  if (!plain || RESERVED.includes(name) || toolsNames.includes(name) || viewNames.indexOf(name) !== i) {
+    print(`tools-collections.json: unexpected or missing view name ${JSON.stringify(name ?? null)}`);
+    quit(1);
+  }
+});
+
 const DOCS = ['find', 'insert', 'update', 'remove'];
 const APPEND_ONLY = [panelList.panel.audit, panelList.panel.alerts, panelList.panel.proposalAttempts];
 const NO_REMOVE = [panelList.panel.proposals];
@@ -290,11 +304,15 @@ ensureRole(
 );
 ensureOptionalUser('ottis_tools', toolsUser, 'ottisTools', 'the tools service cannot work');
 
-// ottisLoop: shares the box slot and health (find, insert, update on box_state) and nothing else; it
-// reaches events only through the tools' endpoints. Same on ottis_test.
+// ottisLoop: shares the box slot and health (find, insert, update on box_state) and reads the names its
+// system prompt lists (the view loop_names, never the persons under it); nothing else. It reaches events
+// only through the tools' endpoints. Same on ottis_test.
 ensureRole(
   'ottisLoop',
-  ['ottis', 'ottis_test'].map((db) => ({ resource: { db, collection: BOX_STATE }, actions: ['find', 'insert', 'update'] })),
+  ['ottis', 'ottis_test'].flatMap((db) => [
+    { resource: { db, collection: BOX_STATE }, actions: ['find', 'insert', 'update'] },
+    { resource: { db, collection: LOOP_NAMES }, actions: ['find'] },
+  ]),
 );
 ensureOptionalUser('ottis_loop', loopUser, 'ottisLoop', 'the loop cannot work');
 
@@ -306,19 +324,20 @@ ensureRole('ottisInject', [
 ]);
 ensureOptionalUser('ottis_inject', injectUser, 'ottisInject', 'nothing can inject test events');
 
-// ottisListen: the listener (harness/listener/main.js, docs/phase-3.md §5). Nothing else: no update,
-// remove, index or change stream, and nothing on the Stop switch (while stopped, events queue).
-// On ottis_test ONLY: an inserted event's sender is taken as written, so the grant on ottis comes with P4c,
-// which confirms Carlos's messages with OpenWA before they get his trust.
+// ottisListen: the listener (harness/listener/main.js, docs/phase-3.md §5, §6). Nothing else: no update,
+// remove, index or change stream, nothing on the Stop switch (while stopped, events queue), and no
+// collection under the views. The tools confirm a Carlos message it inserts with OpenWA before his trust.
 ensureRole(
   'ottisListen',
-  ['ottis_test'].flatMap((db) => [
+  ['ottis', 'ottis_test'].flatMap((db) => [
     // its one write: a message the gate admits becomes an event
     { resource: { db, collection: EVENTS }, actions: ['insert'] },
     // loadPolicy reads the 8 policy collections whole
     ...DATA_COLLECTIONS.map((collection) => ({ resource: { db, collection }, actions: ['find'] })),
-    // Ottis's sends: sent keys (own echoes, quotes of Ottis) and the follow-up window
-    { resource: { db, collection: TOOLS_ACTIONS }, actions: ['find'] },
+    // Ottis's sent actions: sent keys (own echoes, quotes of Ottis) and the follow-up window
+    { resource: { db, collection: LISTEN_SENT_ACTIONS }, actions: ['find'] },
+    // the earlier events the follow-up rule reads: id, chat, sender, addressed, time
+    { resource: { db, collection: LISTEN_EVENTS }, actions: ['find'] },
   ]),
 );
 ensureOptionalUser('ottis_listen', listenUser, 'ottisListen', 'the listener cannot work');

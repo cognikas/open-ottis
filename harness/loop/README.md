@@ -18,6 +18,8 @@ Test runner: `node scripts/loop-2b.mjs --dry-run` (docs/phase-2b.md §12). The c
 
 Environment: `OTTIS_LOOP_TOKEN_FILE` (read per request), `OTTIS_LOOP_MONGO_URL` and `OTTIS_LOOP_MONGO_PASSWORD_FILE` (the `ottis_loop` user), `OTTIS_LOOP_TOOLS_URL` (required), `OTTIS_LOOP_DB` (`ottis` default or `ottis_test`), `OTTIS_SOUL_FILE` (optional, read once), plus the `OTTIS_BOX_*` variables.
 
+The system prompt (`harness/prompts/system.js`) lists people's names from the read-only view `loop_names` (migration 0009, `names.js`): `ottis_loop` may read the view, never `persons`. It is read at start and every 5 minutes; a failed read keeps the last names (none before the first), and is logged with its error's name. The prompt is built per event, so the same names give the same text.
+
 A second SIGINT/SIGTERM is left to Node's default and ends the process at once, even mid-event: the escape hatch.
 
 The loop takes its Mongo password from a file (`OTTIS_LOOP_MONGO_PASSWORD_FILE`); `.env.example` and compose still pass `OTTIS_MONGO_LOOP_PASSWORD` as an env variable, but only to the 2B test kit.

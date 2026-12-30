@@ -1,17 +1,22 @@
 // Intake (docs/phase-2b.md §4.2): takes `new` events from a change stream (poll every 5 s as fallback), one at a time, steps 0 to 6;
 // computed fields are set from scratch and sealed in one update that holds only while the event is `new`. Talk lines (§7) are polled every 2 s;
 // only the owner user's become carlos-session events (insert.ts), others are marked `skipped`. Nothing is taken while the policy or seal key is unavailable.
+// A listener's message whose actor is Carlos is confirmed with OpenWA before it is queued (confirm.ts, docs/phase-3.md §6):
+// refused as `unconfirmed` when it is stale or OpenWA does not have it as stored, left `new` while OpenWA cannot be asked or
+// is not ready. While the confirmer does not ask for a waiting event's chat, the poll skips that event, so it reaches the rest.
 import { MongoError, MongoNetworkError, MongoNotConnectedError, MongoServerSelectionError, MongoTopologyClosedError } from 'mongodb';
 import type { ChangeStream, Db } from 'mongodb';
 import type { AuditWriter } from '../audit.ts';
 import { shadowStamp } from '../handlers/shadow.ts';
-import type { OpenWaMode } from '../openwa/types.ts';
+import type { OpenWa, OpenWaMode } from '../openwa/types.ts';
 import type { PolicyHolder } from '../policy.ts';
 import { eventActor, isCarlosTrust, storedActor } from './actor.ts';
 import { asTalkLine, carlosUserId } from './carlos.ts';
+import { createConfirmer, inTime } from './confirm.ts';
 import { cutoff, EVENTS, expiresAtFor, INTAKE_ATTEMPTS, MAX_FUTURE_MS, newEventId, TALK, TEST_DB, timeZoneOf, TOOLS_TALK_AUTHOR, ZERO_COUNTERS } from './model.ts';
 import type { Directory, EventDoc, EventView, RuleDoc, StoredActor } from './model.ts';
 import { insertToolEvent } from './insert.ts';
+import { asWaRaw } from './raw.ts';
 import { acceptedInsert, intakeSeal } from './seal.ts';
 import type { SealKey } from './seal.ts';
 import { intakeFacts, isView } from './view.ts';
@@ -19,6 +24,8 @@ import { intakeFacts, isView } from './view.ts';
 export const INTAKE_POLL_MS = 5_000;
 export const TALK_POLL_MS = 2_000;
 const POLL_BATCH = 100;
+/** Events left `new` because OpenWA could not confirm them, skipped by the poll while their chat rests: at most this many. */
+const MAX_WAITING = 1_000;
 const TALK_BATCH = 20;
 
 /** What an owner event answers, if anything (step 4). */
@@ -44,6 +51,8 @@ export interface IntakeDeps {
   matchQuestion?: MatchQuestion;
   /** OTTIS_OPENWA_MODE: in shadow the events intake inserts (talk lines) are stamped (handlers/shadow.ts). */
   mode: OpenWaMode;
+  /** The tools' OpenWA adapter for the mode: a listener's message is read back from it before it gets Carlos's trust. */
+  openwa: OpenWa;
   pollMs?: number;
   talkPollMs?: number;
 }
@@ -51,6 +60,9 @@ export interface IntakeDeps {
 export type IntakeOutcome = 'queued' | 'handled' | 'failed' | 'expired' | 'skipped' | 'waiting';
 
 const errName = (err: unknown): string => (err instanceof Error ? err.name : 'unknown');
+
+/** The refusals intake audits as event.refused. */
+const AUDITED_REFUSALS: ReadonlySet<string> = new Set(['refused-insert', 'intake-error', 'unconfirmed']);
 
 // server codes of a replica set changing hands or shutting down
 const TRANSIENT_CODES = new Set([6, 7, 89, 91, 189, 262, 9001, 10107, 11600, 11602, 13435, 13436]);
@@ -66,6 +78,9 @@ export function isTransient(err: unknown): boolean {
 export function createIntake(deps: IntakeDeps) {
   const now = deps.now ?? (() => new Date());
   const matchQuestion = deps.matchQuestion ?? NO_QUESTION_MATCH;
+  const confirmer = createConfirmer(deps.openwa, { now: () => now().getTime() });
+  /** Events left new while OpenWA could not confirm them, oldest first, with the WhatsApp chat each names. */
+  const waiting = new Map<string, string>();
   const queue = new Set<string>();
   /** Failed intakes per event id, after it was read (in memory: a restart starts again). */
   const attempts = new Map<string, number>();
@@ -74,6 +89,7 @@ export function createIntake(deps: IntakeDeps) {
   let streamLogged = false;
   let pollLogged = false;
   let keyLogged = false;
+  let confirmLogged = false;
   let stopped = false;
   // The change stream is opened only by start(): a poll called on its own (a test, a one-off) leaves none behind.
   let started = false;
@@ -89,7 +105,7 @@ export function createIntake(deps: IntakeDeps) {
   async function refuse(id: string, code: string, at: Date, directory: Directory): Promise<IntakeOutcome> {
     if (await close(id, { $set: { status: 'failed', outcome: { kind: 'failed', code }, lease: null, doneAt: at, intakeAt: at, expiresAt: expiresAtFor(at, directory) } })) {
       console.error(`ottis-tools: event ${id} refused at intake (${code})`);
-      if (code === 'refused-insert' || code === 'intake-error') await deps.audit({ at, type: 'event.refused', eventId: id, code, where: 'intake' });
+      if (AUDITED_REFUSALS.has(code)) await deps.audit({ at, type: 'event.refused', eventId: id, code, where: 'intake' });
     }
     return 'failed';
   }
@@ -105,6 +121,24 @@ export function createIntake(deps: IntakeDeps) {
     if (!a.ok) return refuse(id, a.code, at, directory);
     const f = await intakeFacts(event, a.actor, a.line, { db, directory, rules, now: at });
     if (!f.ok) return refuse(id, f.code, at, directory);
+    // after the facts, so an event refused for its chat or key never makes OpenWA read a chat; before anything may act
+    if (event.kind === 'wa-message' && event.source === 'listener' && a.actor.trust === 'carlos-whatsapp') {
+      const raw = asWaRaw(event.raw);
+      const word = raw && inTime(raw, event.at, at) ? await confirmer.confirm(raw, directory) : 'unconfirmed';
+      if (raw && word === 'unavailable') {
+        if (!confirmLogged) console.error(`ottis-tools: OpenWA could not be asked to confirm event ${id}; intake waits`);
+        confirmLogged = true;
+        waiting.delete(id);
+        waiting.set(id, raw.chat);
+        for (const old of waiting.keys()) {
+          if (waiting.size <= MAX_WAITING) break;
+          waiting.delete(old);
+        }
+        return 'waiting';
+      }
+      confirmLogged = false;
+      if (word !== 'confirmed') return refuse(id, 'unconfirmed', at, directory);
+    }
     const actor = storedActor(a.actor);
     let view = f.facts.view;
     let handled = false;
@@ -153,11 +187,15 @@ export function createIntake(deps: IntakeDeps) {
     }
     const db = deps.db();
     const event = await db.collection<EventDoc>(EVENTS).findOne({ _id: id, status: 'new' });
-    if (!event) return 'skipped';
+    if (!event) {
+      waiting.delete(id);
+      return 'skipped';
+    }
     const at = now();
     try {
       const out = await intakeOf(db, event, key, state.snapshot.directory as Directory, state.snapshot.ruleset.rules as RuleDoc[], at);
       attempts.delete(id);
+      if (out !== 'waiting') waiting.delete(id);
       return out;
     } catch (err) {
       if (isTransient(err)) throw err; // not the event's fault: not counted
@@ -229,7 +267,15 @@ export function createIntake(deps: IntakeDeps) {
   async function poll(): Promise<void> {
     try {
       openStream();
-      const found = await deps.db().collection<EventDoc>(EVENTS).find({ status: 'new' }, { projection: { _id: 1 } }).sort({ at: 1 }).limit(POLL_BATCH).toArray();
+      // the events left waiting whose chat the confirmer does not ask for yet would only fill the batch: the next ones are read instead
+      const skip = [...waiting].filter(([, chat]) => confirmer.resting(chat)).map(([id]) => id);
+      const found = await deps
+        .db()
+        .collection<EventDoc>(EVENTS)
+        .find({ status: 'new', ...(skip.length ? { _id: { $nin: skip } } : {}) }, { projection: { _id: 1 } })
+        .sort({ at: 1 })
+        .limit(POLL_BATCH)
+        .toArray();
       pollLogged = false;
       for (const e of found) queue.add(e._id);
     } catch (err) {

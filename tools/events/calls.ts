@@ -10,7 +10,7 @@ import type { ToolResult } from '../errors.ts';
 import { shadowBarred, shadowStamp } from '../handlers/shadow.ts';
 import type { OpenWaMode } from '../openwa/types.ts';
 import type { PolicyHolder } from '../policy.ts';
-import { auditActor, eventActor } from './actor.ts';
+import { auditActor, standingActor } from './actor.ts';
 import { claimCall, settleClaim } from './claims.ts';
 import type { ClaimKey } from './claims.ts';
 import { CAPS, cutoff, EVENTS, LEASE_MS, NO_EVENT_STREAK, TEST_DB } from './model.ts';
@@ -85,7 +85,7 @@ export function createEventHooks(deps: EventHooksDeps): EventHooks {
       return { ok: false, code: 'no-event' };
     }
     // the actor on the live policy: an event whose actor no longer stands is not known
-    const a = await eventActor(doc, { db, directory: snapshot.directory as Directory, now: at, testDb: db.databaseName === TEST_DB });
+    const a = await standingActor(doc, { db, directory: snapshot.directory as Directory, now: at, testDb: db.databaseName === TEST_DB });
     if (!a.ok) return noEvent(input);
     streaks.delete(input.caller.id);
     const actor = auditActor(a.actor);

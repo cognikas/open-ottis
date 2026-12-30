@@ -193,7 +193,8 @@ export async function runEvent(deps, { eventId, view = null }) {
  * A loop over one tools client and one box caller: pins the tool definitions' ETag (a change halts the
  * loop), checks the box is not paused, takes the oldest queued event and runs it.
  *
- * @param {{tools: ToolsClient, box: BoxCaller, system?: string, log?: (entry: object) => void, now?: () => number, trace?: () => string}} deps
+ * @param {{tools: ToolsClient, box: BoxCaller, system?: string | (() => string), log?: (entry: object) => void, now?: () => number, trace?: () => string}} deps
+ *   system: the text, or a function asked once per event (the names it lists can change)
  */
 export function createLoop(deps) {
   let pinned = null;
@@ -218,7 +219,8 @@ export function createLoop(deps) {
       const t = await deps.tools.take();
       if (!t.ok) return { state: 'error', reason: t.reason };
       if (t.empty) return { state: 'idle' };
-      const out = await runEvent({ ...deps, definitions: d.tools }, { eventId: t.eventId, view: t.view });
+      const system = typeof deps.system === 'function' ? deps.system() : deps.system;
+      const out = await runEvent({ ...deps, system, definitions: d.tools }, { eventId: t.eventId, view: t.view });
       return { state: 'ran', ...out };
     },
   };

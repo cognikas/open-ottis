@@ -5,7 +5,7 @@
 //   OTTIS_LISTEN_OPENWA_KEY_FILE      OpenWA's API key, read on every connect
 //   OTTIS_LISTEN_MONGO_URL            mongodb://host:port/?options, no credentials; only the options in MONGO_OPTIONS
 //   OTTIS_LISTEN_MONGO_PASSWORD_FILE  the ottis_listen password, read once at startup
-//   OTTIS_LISTEN_DB                   ottis (default) or ottis_test; ottis_listen has no grant on ottis before P4c
+//   OTTIS_LISTEN_DB                   ottis (default) or ottis_test
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -88,10 +88,7 @@ export async function runListener({ db, frames, signal, log, now = () => new Dat
     loadPolicy: reads.loadPolicy,
     sentKeys: reads.sentKeys,
     state: reads.state,
-    insert: async (doc) => {
-      await events.insertOne(doc);
-      reads.remember(doc);
-    },
+    insert: (doc) => events.insertOne(doc),
   });
   const counters = await listener.run();
   const bySignal = signal?.aborted === true;

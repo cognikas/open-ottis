@@ -57,7 +57,7 @@ describe('ask_carlos, questions and answers on ottis_test (B9)', { skip: SKIP },
     for (const c of policy.state().snapshot.directory.chats) for (const w of c.waIds) wa.addChat(w, c.name);
     const openwa = createFakeOpenWa(wa);
     const asks = createAsks({ db: dbFn, openwa, mode: 'fake', raise, audit, policy, hashKey: () => HASH_KEY, now: () => clock });
-    const evs = createEvents({ db: dbFn, policy, raise, audit, hashKey: () => HASH_KEY, now: () => clock, matchQuestion: asks.matchQuestion, mode: 'fake' });
+    const evs = createEvents({ db: dbFn, policy, raise, audit, hashKey: () => HASH_KEY, now: () => clock, matchQuestion: asks.matchQuestion, mode: 'fake', openwa });
     const gate = createTokenGate({ db: dbFn, audit, raise, now: () => clock.getTime() });
     const handlers = { ...sendHandlers({ db: dbFn, openwa, mode: 'fake', raise, onAsk: asks.onAsk, now: () => clock }), ...askHandlers({ db: dbFn, openwa, mode: 'fake', raise, now: () => clock }) };
     const toolsApp = createToolsApp({ hosts: HOSTS, db: dbFn, policy, gate, audit, raise, hashKey: () => HASH_KEY, openwa, events: evs.hooks, handlers, routes: evs.routes, now: () => clock });
