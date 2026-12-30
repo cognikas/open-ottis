@@ -132,8 +132,9 @@ describe('removing the shell from the image', () => {
     const service = compose.slice(compose.indexOf('\n  ottis-tools:\n'), compose.indexOf('\n  # Smoke test'));
     assert.match(service, /\n {6}test: \['CMD', 'node', '-e', /, 'the healthcheck is exec form, run by node');
     assert.ok(!service.includes('CMD-SHELL'));
-    for (const dir of ['../../tools/', '../../tools/defs/']) {
-      for (const f of readdirSync(new URL(dir, import.meta.url)).filter((n) => n.endsWith('.ts'))) {
+    // the listener and the loop run from the same image
+    for (const dir of ['../../tools/', '../../tools/defs/', '../../harness/listener/', '../../harness/loop/', '../../harness/prompts/']) {
+      for (const f of readdirSync(new URL(dir, import.meta.url)).filter((n) => n.endsWith('.ts') || n.endsWith('.js'))) {
         const src = readFileSync(new URL(`${dir}${f}`, import.meta.url), 'utf8');
         assert.ok(!/node:child_process|['"]child_process['"]/.test(src), `${f} starts no process`);
       }
