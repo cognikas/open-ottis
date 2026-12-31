@@ -26,8 +26,14 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url));
 
 /** The names of a list or the keys of a map. */
 const names = (v) => (Array.isArray(v) ? v : v && typeof v === 'object' ? Object.keys(v) : []);
+/** Code-unit order, as the default sort. */
+const byCode = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
 /** Two lists hold the same names. */
-const same = (a, b) => a.length === b.length && [...a].sort().every((x, i) => x === [...b].sort()[i]);
+const same = (a, b) => {
+  if (a.length !== b.length) return false;
+  const sortedB = [...b].sort(byCode);
+  return [...a].sort(byCode).every((x, i) => x === sortedB[i]);
+};
 /** extra_hosts as [name, value] pairs, from a list ("name=value" or "name:value") or a map. */
 function hostEntries(v) {
   if (Array.isArray(v)) {
@@ -83,7 +89,7 @@ export function checkProject(project) {
       return addresses.length === 1 && addresses[0].hostname === RELAY && addresses[0].port === listenPort;
     })],
     ['relay-networks', holds(() => {
-      const on = names(relay.networks).sort();
+      const on = names(relay.networks).sort(byCode);
       return on.length === RELAY_NETWORKS.length && on.every((n, i) => n === RELAY_NETWORKS[i]) && internal('loop_box');
     })],
     ['relay-address', holds(() => relay.networks.loop_box.ipv4_address === RELAY_ADDRESS && relay.environment.OTTIS_RELAY_LISTEN_HOST === RELAY_ADDRESS)],
