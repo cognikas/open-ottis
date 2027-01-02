@@ -695,13 +695,20 @@ export function makeBoxClient(options, hooks) {
     }
   }
 
-  /** @returns {Promise<{ paused: boolean, failures: number, cause: 'failures' | 'auth' | null } | null>} null when Mongo does not answer */
+  /**
+   * The shared health record. A pause seen here starts the probe timer, as one seen by a call does: a client that
+   * only reads the status (the loop, restarted while paused) still lifts the pause once the box is back.
+   * @returns {Promise<{ paused: boolean, failures: number, cause: 'failures' | 'auth' | null } | null>} null when Mongo does not answer
+   */
   async function status() {
+    let health;
     try {
-      return await state.readHealth(col);
+      health = await state.readHealth(col);
     } catch {
       return null;
     }
+    if (health.paused) startProbing();
+    return health;
   }
 
   /** Stops the probe timer. Calls still work; a later pause starts no timer. */

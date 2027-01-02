@@ -196,6 +196,10 @@ export function fakeTimers() {
     get intervals() {
       return [...timers].map((t) => t.ms);
     },
+    /** Runs each held timer's callback once, as its interval would. */
+    fire() {
+      for (const t of [...timers]) t.fn();
+    },
   };
 }
 
