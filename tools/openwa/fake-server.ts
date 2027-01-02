@@ -6,6 +6,7 @@ import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { LOOPBACK_IPV4 } from 'ottis/http/addresses';
 import { readJson } from '../http.ts';
 import { createFakeWhatsApp, FAKE_API_KEY, FAKE_MARKER, MAX_KEPT_SENDS, refusalStatus } from './fake.ts';
 import type { DeliverInput, FakeFailure, FakeWhatsApp, IncomingInput } from './fake.ts';
@@ -236,11 +237,11 @@ export async function startFakeOpenWaServer(opts: FakeServerOptions = {}): Promi
   });
   await new Promise<void>((done, fail) => {
     server.once('error', fail);
-    server.listen(opts.port ?? 0, opts.host ?? '127.0.0.1', () => done());
+    server.listen(opts.port ?? 0, opts.host ?? LOOPBACK_IPV4, () => done());
   });
   const address = server.address();
   const port = address !== null && typeof address === 'object' ? address.port : 0;
-  const host = opts.host ?? '127.0.0.1';
+  const host = opts.host ?? LOOPBACK_IPV4;
   return {
     url: `http://${host.includes(':') ? `[${host}]` : host}:${port}`,
     port,
@@ -262,6 +263,6 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
     console.error('fake OpenWA: OTTIS_OPENWA_FAKE_PORT must be a port number');
     process.exit(1);
   }
-  const s = await startFakeOpenWaServer({ port, host: process.env.OTTIS_OPENWA_FAKE_BIND || '127.0.0.1' });
+  const s = await startFakeOpenWaServer({ port, host: process.env.OTTIS_OPENWA_FAKE_BIND || LOOPBACK_IPV4 });
   console.log(`fake OpenWA: listening on ${s.url}`);
 }

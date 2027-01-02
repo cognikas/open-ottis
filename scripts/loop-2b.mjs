@@ -21,6 +21,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MongoClient } from 'mongodb';
 import { createToolsClient } from '../harness/loop/tools-client.js';
+import { LOOPBACK_IPV4 } from '../http/addresses.js';
 import { readEnv } from './lib/env.mjs';
 import { createBudget } from './lib/looptest/budget.mjs';
 import { createFakeModel } from './lib/looptest/fake-model.mjs';
@@ -32,6 +33,9 @@ import { dryWorld, liveWorld } from './lib/looptest/world.mjs';
 
 const ENV = new URL('../.env', import.meta.url);
 const TEST_DB = 'ottis_test';
+/** The host ports of ottis-test-tools and ottis-test-openwa-fake when .env sets none: docker-compose.yml's defaults. */
+export const DEFAULT_TEST_TOOLS_PORT = 4795;
+export const DEFAULT_TEST_FAKE_PORT = 4796;
 
 function parseArgs(argv) {
   const o = { mode: null, only: null, out: null, carlosGo: false, anyHour: false };
@@ -79,8 +83,8 @@ export async function run(opts) {
       box = budget.wrap(model);
       tools = createToolsClient({ url: world.toolsUrl, token: () => world.loopToken });
     } else {
-      const toolsUrl = process.env.OTTIS_LOOPRUN_TOOLS_URL || `http://127.0.0.1:${env.OTTIS_TEST_TOOLS_PORT || 4795}`;
-      const fakeUrl = process.env.OTTIS_LOOPRUN_FAKE_URL || `http://127.0.0.1:${env.OTTIS_TEST_FAKE_PORT || 4796}`;
+      const toolsUrl = process.env.OTTIS_LOOPRUN_TOOLS_URL || `http://${LOOPBACK_IPV4}:${env.OTTIS_TEST_TOOLS_PORT || DEFAULT_TEST_TOOLS_PORT}`;
+      const fakeUrl = process.env.OTTIS_LOOPRUN_FAKE_URL || `http://${LOOPBACK_IPV4}:${env.OTTIS_TEST_FAKE_PORT || DEFAULT_TEST_FAKE_PORT}`;
       const inject = await connect('ottis_inject', env.OTTIS_MONGO_INJECT_PASSWORD, env);
       closers.push(() => inject.client.close());
       const loopDb = await connect('ottis_loop', env.OTTIS_MONGO_LOOP_PASSWORD, env);

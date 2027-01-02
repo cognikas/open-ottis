@@ -3,12 +3,14 @@
 // ottis-tools.localhost:<port>); token is a function called per request and never kept.
 // Methods answer with a small result and never throw for a network or HTTP failure; never log, never put the token or a body in an error.
 import { request } from 'node:http';
+import { LOOPBACK_IPV4, LOOPBACK_IPV6, LOOPBACK_NAME } from '../../http/addresses.js';
 
 const MAX_BODY = 4 * 1024 * 1024;
 const TIMEOUT_MS = 30_000;
 // /call may run a catch_up or a brief (up to 6 minutes): wait longer
 const CALL_TIMEOUT_MS = 7 * 60_000;
-const LOOPBACK = /^(127\.0\.0\.1|\[::1\]|::1|localhost)$/;
+/** A URL's hostname for loopback; URL keeps an IPv6 host in brackets. */
+const LOOPBACK = new Set([LOOPBACK_IPV4, `[${LOOPBACK_IPV6}]`, LOOPBACK_IPV6, LOOPBACK_NAME]);
 
 /** @param {string} url */
 function parse(url) {
@@ -17,7 +19,7 @@ function parse(url) {
     throw new TypeError('the tools URL must be http://host:port, without credentials or a path');
   }
   const port = u.port || '80';
-  const host = LOOPBACK.test(u.hostname) ? `ottis-tools.localhost:${port}` : `${u.hostname}:${port}`;
+  const host = LOOPBACK.has(u.hostname) ? `ottis-tools.localhost:${port}` : `${u.hostname}:${port}`;
   return { hostname: u.hostname.replace(/^\[|\]$/g, ''), port: Number(port), host };
 }
 

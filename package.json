@@ -13,6 +13,7 @@
     "./rules": "./rules/index.js",
     "./auth/tokens": "./auth/tokens.js",
     "./http/guard": "./http/guard.js",
+    "./http/addresses": "./http/addresses.js",
     "./db/load-policy": "./db/load-policy.js",
     "./db/policy-write": "./db/policy-write.js",
     "./policy/proposals": "./policy/proposals.js",

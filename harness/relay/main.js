@@ -10,6 +10,7 @@
 import net from 'node:net';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ANY_IPV4, ANY_IPV6, CONTAINER_HOST_NAMES, isTailscaleIp, TAILSCALE_IPV4_CIDR, TAILSCALE_IPV6_CIDR } from '../../http/addresses.js';
 
 export class RelayConfigError extends Error {}
 
@@ -30,14 +31,11 @@ export const UNAVAILABLE_LINGER_MS = 1_000;
 export const REFUSED_LOG_EVERY_MS = 60_000;
 
 /** The container runtime's names for this host. */
-const HOST_NAMES = new Set(['host.docker.internal', 'host.containers.internal']);
-const TAILSCALE_V4 = new net.BlockList();
-TAILSCALE_V4.addSubnet('100.64.0.0', 10, 'ipv4');
-const TAILSCALE_V6 = new net.BlockList();
-TAILSCALE_V6.addSubnet('fd7a:115c:a1e0::', 48, 'ipv6');
+const HOST_NAMES = new Set(CONTAINER_HOST_NAMES);
+/** Both families in one list, so an IPv4-mapped ::ffff:0.0.0.0 is refused too. */
 const UNSPECIFIED = new net.BlockList();
-UNSPECIFIED.addAddress('0.0.0.0', 'ipv4');
-UNSPECIFIED.addAddress('::', 'ipv6');
+UNSPECIFIED.addAddress(ANY_IPV4, 'ipv4');
+UNSPECIFIED.addAddress(ANY_IPV6, 'ipv6');
 
 const PORT_RE = /^[1-9]\d{0,4}$/;
 const CODE_RE = /^[A-Z0-9_]{1,40}$/;
@@ -83,11 +81,7 @@ export function parseTarget(value) {
  * @param {string} host  without brackets
  */
 export function allowedTarget(host) {
-  if (HOST_NAMES.has(host)) return true;
-  if (host.includes('%')) return false;
-  if (net.isIPv4(host)) return TAILSCALE_V4.check(host, 'ipv4');
-  if (net.isIPv6(host)) return TAILSCALE_V6.check(host, 'ipv6');
-  return false;
+  return HOST_NAMES.has(host) || isTailscaleIp(host);
 }
 
 /** @param {string} address @returns {'ipv4' | 'ipv6' | null} */
@@ -112,15 +106,15 @@ export function readConfig(env) {
   const target = parseTarget(env.OTTIS_RELAY_TARGET);
   if (!target || !allowedTarget(target.host)) {
     throw new RelayConfigError(
-      'OTTIS_RELAY_TARGET must be host:port, the host one of host.docker.internal, host.containers.internal, a Tailscale IPv4 address (100.64.0.0/10) or a bracketed Tailscale IPv6 address (fd7a:115c:a1e0::/48); no scheme, path or credentials',
+      `OTTIS_RELAY_TARGET must be host:port, the host one of ${CONTAINER_HOST_NAMES.join(', ')}, a Tailscale IPv4 address (${TAILSCALE_IPV4_CIDR}) or a bracketed Tailscale IPv6 address (${TAILSCALE_IPV6_CIDR}); no scheme, path or credentials`,
     );
   }
   const listenHost = env.OTTIS_RELAY_LISTEN_HOST;
-  if (!oneAddress(listenHost)) throw new RelayConfigError('OTTIS_RELAY_LISTEN_HOST must be one IP address of the container, not 0.0.0.0 or ::');
+  if (!oneAddress(listenHost)) throw new RelayConfigError(`OTTIS_RELAY_LISTEN_HOST must be one IP address of the container, not ${ANY_IPV4} or ${ANY_IPV6}`);
   const listenPort = portOf(env.OTTIS_RELAY_LISTEN_PORT || String(DEFAULT_LISTEN_PORT));
   if (listenPort === null) throw new RelayConfigError('OTTIS_RELAY_LISTEN_PORT must be a port, 1 to 65535');
   const allowFrom = env.OTTIS_RELAY_ALLOW_FROM;
-  if (!oneAddress(allowFrom)) throw new RelayConfigError('OTTIS_RELAY_ALLOW_FROM must be one IP address, the loop\'s, not 0.0.0.0 or ::');
+  if (!oneAddress(allowFrom)) throw new RelayConfigError(`OTTIS_RELAY_ALLOW_FROM must be one IP address, the loop's, not ${ANY_IPV4} or ${ANY_IPV6}`);
   return { targetHost: target.host, targetPort: target.port, listenHost, listenPort, allowFrom };
 }
 

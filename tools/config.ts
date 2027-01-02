@@ -3,6 +3,7 @@
 // never kept in the config object, never logged. No URL ever comes from data (docs/phase-2b.md §2).
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { ANY_IPV4, LOOPBACK_IPV4, LOOPBACK_IPV6 } from 'ottis/http/addresses';
 import { parseEnv } from 'ottis/scripts/lib/env';
 import { hostAllowlist } from './http.ts';
 import type { OpenWaConfig } from './openwa/index.ts';
@@ -35,9 +36,9 @@ export interface ConfigSources {
 
 export const MIN_PASSWORD_LENGTH = 16;
 /** Host runs: loopback only (the default). */
-const HOST_LISTEN = /^(127\.0\.0\.1|::1)$/;
+const HOST_LISTEN: readonly string[] = [LOOPBACK_IPV4, LOOPBACK_IPV6];
 /** OTTIS_TOOLS_LISTEN, set by the image: also every interface, inside the container. */
-const CONTAINER_LISTEN = /^(127\.0\.0\.1|::1|0\.0\.0\.0)$/;
+const CONTAINER_LISTEN: readonly string[] = [...HOST_LISTEN, ANY_IPV4];
 
 function openWaUrl(name: string, raw: string): string {
   try {
@@ -76,10 +77,10 @@ export function loadToolsConfig(src: ConfigSources): ToolsConfig {
   let listen: string;
   if (src.env.OTTIS_TOOLS_LISTEN !== undefined) {
     listen = src.env.OTTIS_TOOLS_LISTEN;
-    if (!CONTAINER_LISTEN.test(listen)) throw new ConfigError('OTTIS_TOOLS_LISTEN must be 127.0.0.1, ::1 or 0.0.0.0 (inside the container)');
+    if (!CONTAINER_LISTEN.includes(listen)) throw new ConfigError(`OTTIS_TOOLS_LISTEN must be ${LOOPBACK_IPV4}, ${LOOPBACK_IPV6} or ${ANY_IPV4} (inside the container)`);
   } else {
-    listen = src.env.OTTIS_TOOLS_BIND || '127.0.0.1';
-    if (!HOST_LISTEN.test(listen)) throw new ConfigError('OTTIS_TOOLS_BIND must be a loopback address for a run outside Docker');
+    listen = src.env.OTTIS_TOOLS_BIND || LOOPBACK_IPV4;
+    if (!HOST_LISTEN.includes(listen)) throw new ConfigError('OTTIS_TOOLS_BIND must be a loopback address for a run outside Docker');
   }
 
   let url = src.env.OTTIS_TOOLS_MONGO_URL;

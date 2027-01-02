@@ -326,3 +326,23 @@ declare module 'ottis/http/guard' {
   export function isApiPath(url: string, prefix?: string): boolean;
   export function baseSecurityHeaders(): Record<string, string>;
 }
+
+declare module 'ottis/http/addresses' {
+  export const LOOPBACK_IPV4: string;
+  export const LOOPBACK_IPV6: string;
+  export const LOOPBACK_NAME: string;
+  export const LOOPBACK_IPV4_NET: string;
+  export const LOOPBACK_IPV4_PREFIX: number;
+  export const ANY_IPV4: string;
+  export const ANY_IPV6: string;
+  export const TAILSCALE_IPV4_NET: string;
+  export const TAILSCALE_IPV4_PREFIX: number;
+  export const TAILSCALE_IPV4_CIDR: string;
+  export const TAILSCALE_IPV6_NET: string;
+  export const TAILSCALE_IPV6_PREFIX: number;
+  export const TAILSCALE_IPV6_CIDR: string;
+  export const TAILSCALE_DNS_SUFFIX: string;
+  export const CONTAINER_HOST_NAMES: readonly string[];
+  export function isLoopbackIp(host: string): boolean;
+  export function isTailscaleIp(host: string): boolean;
+}

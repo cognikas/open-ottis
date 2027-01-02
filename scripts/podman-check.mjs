@@ -9,6 +9,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readBoxConfig } from '../harness/box/config.js';
 import { readConfig as readRelayConfig } from '../harness/relay/main.js';
+import { CONTAINER_HOST_NAMES } from '../http/addresses.js';
 
 export const LOOP = 'ottis-loop';
 export const RELAY = 'ottis-box-relay';
@@ -16,8 +17,6 @@ export const RELAY = 'ottis-box-relay';
 export const RELAY_ADDRESS = '172.30.2.10';
 export const LOOP_ADDRESS = '172.30.2.11';
 const RELAY_NETWORKS = ['loop_box', 'relay_edge'];
-/** The names the relay's target may use: both must be pinned to the host gateway. */
-const HOST_NAMES = ['host.docker.internal', 'host.containers.internal'];
 const LONG_RUNNING = ['mongo', 'mongot', 'openwa', 'panel', 'ottis-tools', 'ottis-listener', LOOP, RELAY];
 /** The services on the images built here. */
 const APP = ['panel', 'ottis-tools', 'ottis-listener', LOOP, RELAY];
@@ -99,7 +98,7 @@ export function checkProject(project) {
     ))],
     ['relay-hosts-pinned', holds(() => {
       const entries = hostEntries(relay.extra_hosts);
-      return HOST_NAMES.every((h) => entries.some(([name, value]) => name === h && value === 'host-gateway'));
+      return CONTAINER_HOST_NAMES.every((h) => entries.some(([name, value]) => name === h && value === 'host-gateway'));
     })],
     ['relay-target', holds(() => readRelayConfig(relay.environment ?? {}) !== null)],
     // the fixed addresses inside loop_box's subnet and outside the range Podman hands out
