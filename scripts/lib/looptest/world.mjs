@@ -10,6 +10,7 @@ import { createServer } from 'node:http';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { LOOPBACK_IPV4 } from '../../../http/addresses.js';
 import { injectMessages } from '../../inject-event.mjs';
 import { clearForScenario, seedTestDb } from './seed.mjs';
 import { waMsg } from '../../../tests/tools/events-helpers.js';
@@ -42,7 +43,7 @@ function toolsRequest({ port, token, method, path, json, bytes, headers = {} }) 
     const h = { host: `ottis-tools.localhost:${port}`, authorization: `Bearer ${token}`, ...headers };
     if (json !== undefined) h['content-type'] = 'application/json';
     if (body !== undefined) h['content-length'] = String(Buffer.byteLength(body));
-    const req = httpRequest({ host: '127.0.0.1', port, method, path: `/tools/v1/${path}`, headers: h, setHost: false, timeout: 30_000 }, (res) => {
+    const req = httpRequest({ host: LOOPBACK_IPV4, port, method, path: `/tools/v1/${path}`, headers: h, setHost: false, timeout: 30_000 }, (res) => {
       const parts = [];
       res.on('data', (c) => parts.push(c));
       res.on('end', () => {
@@ -272,7 +273,7 @@ export async function dryWorld({ adb, toolsDb = adb, injectDb = adb }) {
   const sendSweep = createSendSweep({ db: dbFn, openwa, raise, directory: () => policy.state().snapshot?.directory ?? null, now: nowD });
   let app = null;
   const server = createServer((req, res) => app.handle(req, res));
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  await new Promise((r) => server.listen(0, LOOPBACK_IPV4, r));
   const { port } = server.address();
   app = createToolsApp({ hosts: hostAllowlist(port), db: dbFn, policy, gate, audit, raise, hashKey, openwa, events: evs.hooks, routes: [...evs.routes, ...sessions.routes], handlers, now: nowD });
   const base = clockMs;
@@ -282,7 +283,7 @@ export async function dryWorld({ adb, toolsDb = adb, injectDb = adb }) {
     adb,
     injectDb,
     port,
-    toolsUrl: `http://127.0.0.1:${port}`,
+    toolsUrl: `http://${LOOPBACK_IPV4}:${port}`,
     loopToken: seeded.tokens.loop,
     sessionToken: seeded.tokens.session,
     carlosId: seeded.carlosId,

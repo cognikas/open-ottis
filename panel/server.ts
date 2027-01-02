@@ -10,6 +10,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { ANY_IPV4, LOOPBACK_IPV4, LOOPBACK_IPV6 } from 'ottis/http/addresses';
 import type { PanelConfig } from './lib/server/config.ts';
 
 const DIR = dirname(fileURLToPath(import.meta.url));
@@ -46,9 +47,11 @@ try {
   process.exit(1);
 }
 
-const listen = process.env.OTTIS_PANEL_LISTEN ?? '127.0.0.1';
-if (!/^(127\.0\.0\.1|0\.0\.0\.0|::1?)$/.test(listen)) {
-  console.error('ottis-panel: refusing to start: OTTIS_PANEL_LISTEN must be 127.0.0.1 or 0.0.0.0 (inside the container)');
+/** Loopback, or every interface inside the container: the tools service's rule. */
+const PANEL_LISTEN: readonly string[] = [LOOPBACK_IPV4, LOOPBACK_IPV6, ANY_IPV4];
+const listen = process.env.OTTIS_PANEL_LISTEN ?? LOOPBACK_IPV4;
+if (!PANEL_LISTEN.includes(listen)) {
+  console.error(`ottis-panel: refusing to start: OTTIS_PANEL_LISTEN must be ${LOOPBACK_IPV4}, ${LOOPBACK_IPV6} or ${ANY_IPV4} (inside the container)`);
   process.exit(1);
 }
 

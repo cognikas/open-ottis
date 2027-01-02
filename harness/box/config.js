@@ -3,7 +3,7 @@
 // Never put an address or the key in an error, a result or a log line: errors name the variable only.
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
-import net from 'node:net';
+import { isLoopbackIp, isTailscaleIp, LOOPBACK_NAME, TAILSCALE_DNS_SUFFIX } from '../../http/addresses.js';
 
 /** The compose secret inside a container. Outside Docker, OTTIS_BOX_KEY_FILE names the file. */
 export const DOCKER_KEY_FILE = '/run/secrets/box_key';
@@ -28,41 +28,12 @@ export class BoxConfigError extends Error {
 }
 
 /**
- * The 8 groups of an IPv6 address (as URL normalizes it: lowercase, compressed), or null.
- * @param {string} addr
- * @returns {number[] | null}
- */
-function ipv6Groups(addr) {
-  if (!net.isIPv6(addr)) return null;
-  let text = addr;
-  // an embedded IPv4 tail (::ffff:1.2.3.4) as two groups
-  const v4 = /(?<!\d)(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text);
-  if (v4) {
-    const [a, b, c, d] = v4.slice(1).map(Number);
-    text = `${text.slice(0, v4.index)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
-  }
-  const [head, tail] = text.includes('::') ? text.split('::') : [text, null];
-  const parse = (s) => (s ? s.split(':').map((h) => Number.parseInt(h, 16)) : []);
-  const front = parse(head);
-  const back = tail === null ? [] : parse(tail);
-  const groups = tail === null ? front : [...front, ...new Array(8 - front.length - back.length).fill(0), ...back];
-  return groups.length === 8 ? groups : null;
-}
-
-/**
  * Loopback or Tailscale: where plain http: is allowed without the opt-in.
  * @param {string} hostname  without IPv6 brackets, lowercase
  */
 export function isProtectedHost(hostname) {
-  if (hostname === 'localhost' || hostname.endsWith('.ts.net')) return true;
-  if (net.isIPv4(hostname)) {
-    const [a, b] = hostname.split('.').map(Number);
-    return a === 127 || (a === 100 && b >= 64 && b <= 127);
-  }
-  const g = ipv6Groups(hostname);
-  if (!g) return false;
-  if (g.slice(0, 7).every((x) => x === 0) && g[7] === 1) return true; // ::1
-  return g[0] === 0xfd7a && g[1] === 0x115c && g[2] === 0xa1e0; // Tailscale's ULA, /48
+  if (hostname === LOOPBACK_NAME || hostname.endsWith(TAILSCALE_DNS_SUFFIX)) return true;
+  return isLoopbackIp(hostname) || isTailscaleIp(hostname);
 }
 
 /**
