@@ -8,10 +8,13 @@ import net from 'node:net';
 import { readBoxConfig } from '../../harness/box/config.js';
 import { readConfig as readLoopConfig } from '../../harness/loop/main.js';
 import { GRACE_MS, readConfig as readRelayConfig } from '../../harness/relay/main.js';
+import { anchorsOf, resolveAliases } from './compose-text.js';
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
-const BASE = read('docker-compose.yml');
-const OVERRIDE = read('docker-compose.podman.yml');
+const BASE = resolveAliases(read('docker-compose.yml'));
+/** The override as written, and as Compose reads it (aliases resolved), which the tests below check. */
+const OVERRIDE_TEXT = read('docker-compose.podman.yml');
+const OVERRIDE = resolveAliases(OVERRIDE_TEXT);
 const example = read('.env.example');
 
 /** One top-level section of a compose text. */
@@ -100,8 +103,10 @@ test('ottis-loop: the merged environment passes the loop’s and the box client�
   const box = readBoxConfig(env);
   assert.deepEqual(box.addresses, [{ label: 'lan', protocol: 'http:', hostname: 'ottis-box-relay', port: 8081 }]);
   assert.equal(box.keyFile, '/run/secrets/box_key');
-  // the relay listens where the loop calls
-  assert.equal(environment(entry(OVERRIDE, 'services', 'ottis-box-relay')).OTTIS_RELAY_LISTEN_PORT, '8081');
+  // the relay listens where the loop calls: on its own default port, as the override sets none
+  const relay = environment(entry(OVERRIDE, 'services', 'ottis-box-relay'), { OTTIS_RELAY_TARGET: exampleTarget() });
+  assert.equal(relay.OTTIS_RELAY_LISTEN_PORT, undefined);
+  assert.equal(readRelayConfig(relay).listenPort, box.addresses[0].port);
 });
 
 test('ottis-box-relay: behind "run", on the app image, hardened, read-only, no secret, port or volume', () => {
@@ -134,7 +139,7 @@ test('ottis-box-relay: behind "run", on the app image, hardened, read-only, no s
 
 test('ottis-box-relay: its environment, with the target .env.example shows, passes its config reader', () => {
   const env = environment(entry(OVERRIDE, 'services', 'ottis-box-relay'), { OTTIS_RELAY_TARGET: exampleTarget() });
-  assert.deepEqual(Object.keys(env).sort(), ['OTTIS_RELAY_ALLOW_FROM', 'OTTIS_RELAY_LISTEN_HOST', 'OTTIS_RELAY_LISTEN_PORT', 'OTTIS_RELAY_TARGET', 'TZ']);
+  assert.deepEqual(Object.keys(env).sort(), ['OTTIS_RELAY_ALLOW_FROM', 'OTTIS_RELAY_LISTEN_HOST', 'OTTIS_RELAY_TARGET', 'TZ']);
   assert.deepEqual(readRelayConfig(env), { targetHost: 'host.docker.internal', targetPort: 8081, listenHost: '172.30.2.10', listenPort: 8081, allowFrom: '172.30.2.11' });
   // required: no default
   assert.ok(under(entry(OVERRIDE, 'services', 'ottis-box-relay'), 'environment').includes('OTTIS_RELAY_TARGET: ${OTTIS_RELAY_TARGET:?set OTTIS_RELAY_TARGET in .env (see .env.example)}'));
@@ -164,6 +169,13 @@ test('the relay and the loop have fixed loop_box addresses, outside the range Po
   }
   // not the base's loop_edge subnet
   assert.match(entry(BASE, 'networks', 'loop_edge').join('\n'), /- subnet: 172\.30\.250\.0\/24/);
+});
+
+test('each fixed address is written once, as an anchor; the relay’s settings and its network entry name them by alias', () => {
+  assert.deepEqual(Object.fromEntries(anchorsOf(OVERRIDE_TEXT)), { 'loop-address': '172.30.2.11', 'relay-address': '172.30.2.10' });
+  for (const address of anchorsOf(OVERRIDE_TEXT).values()) assert.equal(OVERRIDE_TEXT.split(address).length - 1, 1, `${address} once`);
+  assert.ok(under(entry(OVERRIDE_TEXT, 'services', 'ottis-box-relay'), 'environment').includes('OTTIS_RELAY_ALLOW_FROM: *loop-address'));
+  assert.ok(under(entry(OVERRIDE_TEXT, 'services', 'ottis-box-relay'), 'networks').includes('  ipv4_address: *relay-address'));
 });
 
 test('loop_box is internal and holds the loop and the relay only; relay_edge the relay only', () => {

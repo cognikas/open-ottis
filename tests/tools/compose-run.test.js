@@ -6,9 +6,13 @@ import { readFileSync } from 'node:fs';
 import { readBoxConfig } from '../../harness/box/config.js';
 import { readConfig as readListenConfig } from '../../harness/listener/main.js';
 import { readConfig as readLoopConfig } from '../../harness/loop/main.js';
+import { DEFAULT_TEST_FAKE_PORT, DEFAULT_TEST_TOOLS_PORT } from '../../scripts/loop-2b.mjs';
+import { anchorsOf, resolveAliases } from './compose-text.js';
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
-const compose = read('docker-compose.yml');
+/** docker-compose.yml as written, and as Compose reads it (aliases resolved), which the tests below check. */
+const composeText = read('docker-compose.yml');
+const compose = resolveAliases(composeText);
 const example = read('.env.example');
 
 /** One top-level section (services, networks, secrets, volumes). */
@@ -163,4 +167,17 @@ test('.env.example names every variable compose reads, with no value for a secre
   for (const name of names) assert.match(example, new RegExp(`^(# )?${name}=`, 'm'), name);
   assert.match(example, /^OTTIS_LOOP_TOKEN=$/m);
   assert.match(example, /^OTTIS_BOX_KEY_FILE=$/m);
+});
+
+test('Mongo’s URL inside the network and the tools’ healthcheck are written once each, as anchors', () => {
+  assert.deepEqual([...anchorsOf(composeText).keys()].sort(), ['mongo-url', 'tools-healthcheck']);
+  for (const value of anchorsOf(composeText).values()) assert.equal(composeText.split(value).length - 1, 1, value);
+  assert.equal(composeText.split('*mongo-url\n').length - 1, 4, 'the tools, the listener, the loop and the test tools');
+  assert.equal(composeText.split('test: *tools-healthcheck\n').length - 1, 1, 'the test tools');
+});
+
+test('the test ports compose defaults to are the ones scripts/loop-2b.mjs calls', () => {
+  const defaults = (name) => [...new Set([...composeText.matchAll(new RegExp(`\\$\\{${name}:-(\\d+)\\}`, 'g'))].map((m) => Number(m[1])))];
+  assert.deepEqual(defaults('OTTIS_TEST_TOOLS_PORT'), [DEFAULT_TEST_TOOLS_PORT]);
+  assert.deepEqual(defaults('OTTIS_TEST_FAKE_PORT'), [DEFAULT_TEST_FAKE_PORT]);
 });

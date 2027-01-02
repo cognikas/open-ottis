@@ -13,9 +13,6 @@ import { CONTAINER_HOST_NAMES } from '../http/addresses.js';
 
 export const LOOP = 'ottis-loop';
 export const RELAY = 'ottis-box-relay';
-/** The relay's and the loop's fixed addresses on loop_box, as docker-compose.podman.yml sets them. */
-export const RELAY_ADDRESS = '172.30.2.10';
-export const LOOP_ADDRESS = '172.30.2.11';
 const RELAY_NETWORKS = ['loop_box', 'relay_edge'];
 const LONG_RUNNING = ['mongo', 'mongot', 'openwa', 'panel', 'ottis-tools', 'ottis-listener', LOOP, RELAY];
 /** The services on the images built here. */
@@ -50,6 +47,16 @@ function inRange(address, cidr) {
   list.addSubnet(base, Number(bits), 'ipv4');
   return list.check(address, 'ipv4');
 }
+/** An IPv4 address as a number, and back. */
+const toInt = (address) => address.split('.').reduce((n, octet) => n * 256 + Number(octet), 0);
+const toAddress = (n) => [24, 16, 8, 0].map((shift) => Math.floor(n / 2 ** shift) % 256).join('.');
+/** The addresses of an IPv4 subnet no container may take: the network's, the broadcast, and the gateway (when none is set, the first host, as Podman picks). */
+function reservedIn(cidr, gateway) {
+  const [base, bits] = cidr.split('/');
+  const size = 2 ** (32 - Number(bits));
+  const first = toInt(base) - (toInt(base) % size);
+  return [toAddress(first), toAddress(first + size - 1), gateway ?? toAddress(first + 1)];
+}
 /** True only when f returns true; a throw is false. */
 const holds = (f) => {
   try {
@@ -71,6 +78,9 @@ export function checkProject(project) {
   const relay = services[RELAY];
   const internal = (n) => networks[n]?.internal === true;
   const members = (n) => Object.entries(services).filter(([, s]) => names(s?.networks).includes(n)).map(([name]) => name);
+  // the fixed addresses on loop_box, as docker-compose.podman.yml sets them; the checks hold them to each other
+  const loopAddress = loop?.networks?.loop_box?.ipv4_address;
+  const relayAddress = relay?.networks?.loop_box?.ipv4_address;
   return [
     ['services-present', holds(() => LONG_RUNNING.every((s) => services[s] && typeof services[s] === 'object'))],
     ['loop-networks-internal', holds(() => names(loop.networks).length > 0 && names(loop.networks).every(internal))],
@@ -81,7 +91,7 @@ export function checkProject(project) {
       && loop.network_mode === undefined && names(loop.ports).length === 0 && names(loop.volumes).length === 0
       && loop.pid === undefined && loop.userns_mode !== 'host'
     ))],
-    ['loop-address', holds(() => loop.networks.loop_box.ipv4_address === LOOP_ADDRESS)],
+    ['loop-address', holds(() => net.isIPv4(loopAddress))],
     ['loop-calls-relay', holds(() => {
       const { addresses } = readBoxConfig(loop.environment ?? {});
       const { listenPort } = readRelayConfig(relay.environment ?? {});
@@ -91,22 +101,26 @@ export function checkProject(project) {
       const on = names(relay.networks).sort(byCode);
       return on.length === RELAY_NETWORKS.length && on.every((n, i) => n === RELAY_NETWORKS[i]) && internal('loop_box');
     })],
-    ['relay-address', holds(() => relay.networks.loop_box.ipv4_address === RELAY_ADDRESS && relay.environment.OTTIS_RELAY_LISTEN_HOST === RELAY_ADDRESS)],
+    ['relay-address', holds(() => (
+      net.isIPv4(relayAddress) && relayAddress !== loopAddress && relay.environment.OTTIS_RELAY_LISTEN_HOST === relayAddress
+    ))],
     ['relay-allows-loop-only', holds(() => (
-      relay.environment.OTTIS_RELAY_ALLOW_FROM === loop.networks.loop_box.ipv4_address
-      && readRelayConfig(relay.environment).allowFrom === LOOP_ADDRESS
+      net.isIPv4(loopAddress) && relay.environment.OTTIS_RELAY_ALLOW_FROM === loopAddress
+      && readRelayConfig(relay.environment).allowFrom === loopAddress
     ))],
     ['relay-hosts-pinned', holds(() => {
       const entries = hostEntries(relay.extra_hosts);
       return CONTAINER_HOST_NAMES.every((h) => entries.some(([name, value]) => name === h && value === 'host-gateway'));
     })],
     ['relay-target', holds(() => readRelayConfig(relay.environment ?? {}) !== null)],
-    // the fixed addresses inside loop_box's subnet and outside the range Podman hands out
+    // the fixed addresses inside loop_box's subnet, outside the range Podman hands out, and not the network's, the
+    // broadcast or the gateway
     ['loop-box-addresses', holds(() => {
       const config = networks.loop_box.ipam.config;
       if (config.length !== 1 || !config[0].ip_range) return false;
-      const fixed = [loop.networks.loop_box.ipv4_address, relay.networks.loop_box.ipv4_address];
-      return fixed.every((a) => inRange(a, config[0].subnet) && !inRange(a, config[0].ip_range));
+      const fixed = [loopAddress, relayAddress];
+      const reserved = reservedIn(config[0].subnet, config[0].gateway);
+      return fixed.every((a) => inRange(a, config[0].subnet) && !inRange(a, config[0].ip_range) && !reserved.includes(a));
     })],
     ['network-members', holds(() => (
       same(members('loop_box'), [LOOP, RELAY]) && same(members('relay_edge'), [RELAY]) && members('loop_edge').length === 0

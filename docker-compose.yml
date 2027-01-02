@@ -150,7 +150,8 @@ services:
     restart: unless-stopped
     environment:
       OTTIS_PANEL_PORT: ${OTTIS_PANEL_PORT:?set OTTIS_PANEL_PORT in .env (see .env.example)}
-      OTTIS_PANEL_MONGO_URL: mongodb://mongo:27017/?directConnection=true
+      # &mongo-url: Mongo inside the compose network, written once; the tools, the listener and the loop use it too.
+      OTTIS_PANEL_MONGO_URL: &mongo-url mongodb://mongo:27017/?directConnection=true
       OTTIS_PANEL_DB: ottis
       TZ: UTC
     # Readable by node (uid/gid 1000) only. An empty .env value is skipped by Compose: the panel then refuses to start.
@@ -215,7 +216,7 @@ services:
     restart: unless-stopped
     environment:
       OTTIS_TOOLS_PORT: ${OTTIS_TOOLS_PORT:-4785}
-      OTTIS_TOOLS_MONGO_URL: mongodb://mongo:27017/?directConnection=true
+      OTTIS_TOOLS_MONGO_URL: *mongo-url
       OTTIS_TOOLS_DB: ottis
       # OpenWA as compose reaches it; its key is the openwa_api_key secret, read per call.
       OTTIS_OPENWA_URL: http://openwa:2785
@@ -271,7 +272,8 @@ services:
     mem_limit: 512m
     healthcheck:
       # /healthz answers "ok" or "unavailable"; send Host ottis-tools.localhost:<port> from 127.0.0.1.
-      test: ['CMD', 'node', '-e', "const p = process.env.OTTIS_TOOLS_PORT; require('node:http').get({ host: '127.0.0.1', port: p, path: '/healthz', headers: { host: 'ottis-tools.localhost:' + p }, timeout: 5000 }, (r) => process.exit(r.statusCode === 200 ? 0 : 1)).on('timeout', function () { this.destroy(); }).on('error', () => process.exit(1))"]
+      # &tools-healthcheck: ottis-test-tools uses the same.
+      test: &tools-healthcheck ['CMD', 'node', '-e', "const p = process.env.OTTIS_TOOLS_PORT; require('node:http').get({ host: '127.0.0.1', port: p, path: '/healthz', headers: { host: 'ottis-tools.localhost:' + p }, timeout: 5000 }, (r) => process.exit(r.statusCode === 200 ? 0 : 1)).on('timeout', function () { this.destroy(); }).on('error', () => process.exit(1))"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -298,7 +300,7 @@ services:
       OTTIS_LISTEN_OPENWA_URL: http://openwa:2785
       OTTIS_LISTEN_OPENWA_SESSION: ${OTTIS_OPENWA_SESSION:-ottis}
       OTTIS_LISTEN_OPENWA_KEY_FILE: /run/secrets/openwa_listen_key
-      OTTIS_LISTEN_MONGO_URL: mongodb://mongo:27017/?directConnection=true
+      OTTIS_LISTEN_MONGO_URL: *mongo-url
       OTTIS_LISTEN_MONGO_PASSWORD_FILE: /run/secrets/mongo_listen_password
       OTTIS_LISTEN_DB: ottis
       TZ: UTC
@@ -342,7 +344,7 @@ services:
     environment:
       OTTIS_LOOP_TOOLS_URL: http://ottis-tools:${OTTIS_TOOLS_PORT:-4785}
       OTTIS_LOOP_TOKEN_FILE: /run/secrets/loop_token
-      OTTIS_LOOP_MONGO_URL: mongodb://mongo:27017/?directConnection=true
+      OTTIS_LOOP_MONGO_URL: *mongo-url
       OTTIS_LOOP_MONGO_PASSWORD_FILE: /run/secrets/mongo_loop_password
       OTTIS_LOOP_DB: ottis
       OTTIS_SOUL_FILE: /run/secrets/ottis_soul
@@ -438,7 +440,7 @@ services:
     container_name: ottis-test-tools
     environment:
       OTTIS_TOOLS_PORT: ${OTTIS_TEST_TOOLS_PORT:-4795}
-      OTTIS_TOOLS_MONGO_URL: mongodb://mongo:27017/?directConnection=true
+      OTTIS_TOOLS_MONGO_URL: *mongo-url
       # ottis_test, never ottis; the fake OpenWA over HTTP (no OpenWA key mounted).
       OTTIS_TOOLS_DB: ottis_test
       OTTIS_OPENWA_MODE: fake
@@ -480,7 +482,7 @@ services:
     pids_limit: 128
     mem_limit: 512m
     healthcheck:
-      test: ['CMD', 'node', '-e', "const p = process.env.OTTIS_TOOLS_PORT; require('node:http').get({ host: '127.0.0.1', port: p, path: '/healthz', headers: { host: 'ottis-tools.localhost:' + p }, timeout: 5000 }, (r) => process.exit(r.statusCode === 200 ? 0 : 1)).on('timeout', function () { this.destroy(); }).on('error', () => process.exit(1))"]
+      test: *tools-healthcheck
       interval: 30s
       timeout: 10s
       retries: 3
