@@ -41,15 +41,17 @@ services:
     image: localhost/ottis-app-image:latest
     restart: always
     environment:
+      # The relay's port is its default (DEFAULT_LISTEN_PORT, harness/relay/main.js); podman-check holds the two equal.
       OTTIS_BOX_LAN_URL: http://ottis-box-relay:8081
       OTTIS_BOX_TAILSCALE_URL: ''
       OTTIS_BOX_ALLOW_PLAIN_HTTP: '1'
-    # All internal: mongo, the tools, the relay. A fixed address on loop_box: the only peer the relay serves.
+    # All internal: mongo, the tools, the relay. A fixed address on loop_box: the only peer the relay serves
+    # (&loop-address: written once, used again for the relay below).
     networks: !override
       db_loop: {}
       tools: {}
       loop_box:
-        ipv4_address: 172.30.2.11
+        ipv4_address: &loop-address 172.30.2.11
     extra_hosts: !reset []
     depends_on:
       ottis-box-relay:
@@ -66,11 +68,11 @@ services:
     command: ['node', 'harness/relay/main.js']
     environment:
       OTTIS_RELAY_TARGET: ${OTTIS_RELAY_TARGET:?set OTTIS_RELAY_TARGET in .env (see .env.example)}
-      # Its loop_box address only (below): nothing on relay_edge can take its connections.
-      OTTIS_RELAY_LISTEN_HOST: 172.30.2.10
-      OTTIS_RELAY_LISTEN_PORT: '8081'
+      # Its loop_box address only (&relay-address, used again below): nothing on relay_edge can take its
+      # connections. Its port is its default, 8081.
+      OTTIS_RELAY_LISTEN_HOST: &relay-address 172.30.2.10
       # The loop's loop_box address (above): any other peer is dropped.
-      OTTIS_RELAY_ALLOW_FROM: 172.30.2.11
+      OTTIS_RELAY_ALLOW_FROM: *loop-address
       TZ: UTC
     # Both names for this host, pinned: neither is ever looked up in DNS.
     extra_hosts:
@@ -79,7 +81,7 @@ services:
     # "loop_box" (internal) to the loop, at a fixed address; "relay_edge" its way out.
     networks:
       loop_box:
-        ipv4_address: 172.30.2.10
+        ipv4_address: *relay-address
       relay_edge: {}
     # No secrets, so the whole filesystem can be read-only.
     read_only: true

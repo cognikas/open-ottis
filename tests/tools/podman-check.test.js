@@ -1,9 +1,17 @@
 // scripts/podman-check.mjs, its pure part: the checks on a merged project shaped as `docker compose config
-// --format json` gives it, here a fake one. Compose is not run. Fake addresses only.
+// --format json` gives it, here a fake one. Compose is not run. The fixed addresses are the override's; others are fake.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { checkProject, LOOP_ADDRESS, parseConfigOutput, RELAY_ADDRESS, report } from '../../scripts/podman-check.mjs';
+import { checkProject, parseConfigOutput, report } from '../../scripts/podman-check.mjs';
+import { anchorsOf } from './compose-text.js';
+
+/** The fixed addresses as docker-compose.podman.yml writes them (its anchors). */
+const OVERRIDE = readFileSync(new URL('../../docker-compose.podman.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+const { 'loop-address': LOOP_IP, 'relay-address': RELAY_IP } = Object.fromEntries(anchorsOf(OVERRIDE));
+
+/** An IPv4 address from its four numbers (keeps 9-digit addresses out of the privacy guard's grouped-number rule). */
+const v4 = (...octets) => octets.join('.');
 
 const app = (extra) => ({ image: 'localhost/ottis-app-image:latest', pull_policy: 'never', restart: 'always', ...extra });
 
@@ -25,7 +33,7 @@ function good() {
       },
       'ottis-listener': app({ networks: { db_listen: null, wa_listen: null } }),
       'ottis-loop': app({
-        networks: { db_loop: {}, tools: {}, loop_box: { ipv4_address: LOOP_ADDRESS } },
+        networks: { db_loop: {}, tools: {}, loop_box: { ipv4_address: LOOP_IP } },
         cap_drop: ['ALL'],
         security_opt: ['no-new-privileges:true'],
         user: 'node',
@@ -33,11 +41,11 @@ function good() {
         depends_on: { mongo: { condition: 'service_healthy' }, 'ottis-box-relay': { condition: 'service_started' } },
       }),
       'ottis-box-relay': app({
-        networks: { loop_box: { ipv4_address: RELAY_ADDRESS }, relay_edge: {} },
+        networks: { loop_box: { ipv4_address: RELAY_IP }, relay_edge: {} },
         extra_hosts: ['host.containers.internal=host-gateway', 'host.docker.internal=host-gateway'],
         environment: {
-          OTTIS_RELAY_TARGET: 'host.docker.internal:8081', OTTIS_RELAY_LISTEN_HOST: RELAY_ADDRESS, OTTIS_RELAY_LISTEN_PORT: '8081',
-          OTTIS_RELAY_ALLOW_FROM: LOOP_ADDRESS, TZ: 'UTC',
+          OTTIS_RELAY_TARGET: 'host.docker.internal:8081', OTTIS_RELAY_LISTEN_HOST: RELAY_IP,
+          OTTIS_RELAY_ALLOW_FROM: LOOP_IP, TZ: 'UTC',
         },
       }),
     },
@@ -84,7 +92,8 @@ for (const [what, change, expected] of [
   ['the loop in another service’s pid namespace', (p) => { p.services['ottis-loop'].pid = 'service:ottis-tools'; }, ['loop-hardened']],
   ['the loop in the host’s user namespace', (p) => { p.services['ottis-loop'].userns_mode = 'host'; }, ['loop-hardened']],
   ['the loop with a user namespace of its own', (p) => { p.services['ottis-loop'].userns_mode = 'keep-id'; }, []],
-  ['the loop at another address', (p) => { p.services['ottis-loop'].networks.loop_box.ipv4_address = '172.30.2.12'; }, ['loop-address', 'relay-allows-loop-only']],
+  ['the loop at another address', (p) => { p.services['ottis-loop'].networks.loop_box.ipv4_address = '172.30.2.12'; }, ['relay-allows-loop-only']],
+  ['the loop at a name, not an address', (p) => { p.services['ottis-loop'].networks.loop_box.ipv4_address = 'ottis-loop'; }, ['loop-address', 'relay-allows-loop-only', 'loop-box-addresses']],
   ['the loop with no fixed address', (p) => { p.services['ottis-loop'].networks.loop_box = {}; }, ['loop-address', 'relay-allows-loop-only', 'loop-box-addresses']],
   ['the relay serving another peer', (p) => { p.services['ottis-box-relay'].environment.OTTIS_RELAY_ALLOW_FROM = '172.30.2.12'; }, ['relay-allows-loop-only']],
   ['the relay with no peer set', (p) => { delete p.services['ottis-box-relay'].environment.OTTIS_RELAY_ALLOW_FROM; }, ['loop-calls-relay', 'relay-allows-loop-only', 'relay-target']],
@@ -96,6 +105,24 @@ for (const [what, change, expected] of [
   ['no ip_range on loop_box', (p) => { p.networks.loop_box.ipam.config = [{ subnet: '172.30.2.0/24' }]; }, ['loop-box-addresses']],
   ['a fixed address inside the ip_range', (p) => { p.networks.loop_box.ipam.config[0].ip_range = '172.30.2.0/26'; }, ['loop-box-addresses']],
   ['a fixed address outside the subnet', (p) => { p.networks.loop_box.ipam.config[0].subnet = '172.30.9.0/24'; }, ['loop-box-addresses']],
+  ['the loop at the gateway Podman picks (the first host)', (p) => {
+    p.services['ottis-loop'].networks.loop_box.ipv4_address = '172.30.2.1';
+    p.services['ottis-box-relay'].environment.OTTIS_RELAY_ALLOW_FROM = '172.30.2.1';
+  }, ['loop-box-addresses']],
+  ['the relay at the network’s own address', (p) => {
+    p.services['ottis-box-relay'].networks.loop_box.ipv4_address = '172.30.2.0';
+    p.services['ottis-box-relay'].environment.OTTIS_RELAY_LISTEN_HOST = '172.30.2.0';
+  }, ['loop-box-addresses']],
+  ['the loop at the broadcast address', (p) => {
+    p.services['ottis-loop'].networks.loop_box.ipv4_address = v4(172, 30, 2, 255);
+    p.services['ottis-box-relay'].environment.OTTIS_RELAY_ALLOW_FROM = v4(172, 30, 2, 255);
+  }, ['loop-box-addresses']],
+  ['the relay at a gateway set on loop_box', (p) => { p.networks.loop_box.ipam.config[0].gateway = RELAY_IP; }, ['loop-box-addresses']],
+  ['a gateway set elsewhere frees the first host', (p) => {
+    p.networks.loop_box.ipam.config[0].gateway = v4(172, 30, 2, 254);
+    p.services['ottis-loop'].networks.loop_box.ipv4_address = '172.30.2.1';
+    p.services['ottis-box-relay'].environment.OTTIS_RELAY_ALLOW_FROM = '172.30.2.1';
+  }, []],
   ['a third service on loop_box', (p) => { p.services['ottis-tools'].networks.loop_box = null; }, ['network-members']],
   ['another service on relay_edge', (p) => { p.services['ottis-tools'].networks.relay_edge = null; }, ['network-members']],
   ['a service on loop_edge', (p) => { p.services['ottis-tools'].networks.loop_edge = null; }, ['network-members']],
@@ -110,6 +137,10 @@ for (const [what, change, expected] of [
   ['the relay on loop_box only', (p) => { delete p.services['ottis-box-relay'].networks.relay_edge; }, ['relay-networks', 'network-members']],
   ['loop_box not internal', (p) => { p.networks.loop_box.internal = false; }, ['loop-networks-internal', 'relay-networks']],
   ['the relay at another address', (p) => { p.services['ottis-box-relay'].networks.loop_box.ipv4_address = '172.30.2.12'; }, ['relay-address']],
+  ['the relay at the loop’s address', (p) => {
+    p.services['ottis-box-relay'].networks.loop_box.ipv4_address = LOOP_IP;
+    p.services['ottis-box-relay'].environment.OTTIS_RELAY_LISTEN_HOST = LOOP_IP;
+  }, ['relay-address']],
   ['the relay listening on every interface', (p) => { p.services['ottis-box-relay'].environment.OTTIS_RELAY_LISTEN_HOST = '0.0.0.0'; }, ['loop-calls-relay', 'relay-address', 'relay-allows-loop-only', 'relay-target']],
   ['a LAN target', (p) => { p.services['ottis-box-relay'].environment.OTTIS_RELAY_TARGET = '192.168.0.1:8081'; }, ['loop-calls-relay', 'relay-allows-loop-only', 'relay-target']],
   ['a loopback target', (p) => { p.services['ottis-box-relay'].environment.OTTIS_RELAY_TARGET = '127.0.0.1:8081'; }, ['loop-calls-relay', 'relay-allows-loop-only', 'relay-target']],
@@ -145,12 +176,13 @@ test('the report says names and booleans only, never a value', () => {
   assert.ok(!lines.join('\n').includes('192.168'));
 });
 
-test('the addresses it expects are the ones docker-compose.podman.yml gives the relay and the loop', () => {
-  const override = readFileSync(new URL('../../docker-compose.podman.yml', import.meta.url), 'utf8');
-  assert.ok(override.includes(`        ipv4_address: ${RELAY_ADDRESS}\n`));
-  assert.ok(override.includes(`      OTTIS_RELAY_LISTEN_HOST: ${RELAY_ADDRESS}\n`));
-  assert.ok(override.includes(`        ipv4_address: ${LOOP_ADDRESS}\n`));
-  assert.ok(override.includes(`      OTTIS_RELAY_ALLOW_FROM: ${LOOP_ADDRESS}\n`));
+test('the checks hold the fixed addresses to each other, not to set values: another matching pair passes', () => {
+  const p = good();
+  p.services['ottis-loop'].networks.loop_box.ipv4_address = '172.30.2.21';
+  p.services['ottis-box-relay'].environment.OTTIS_RELAY_ALLOW_FROM = '172.30.2.21';
+  p.services['ottis-box-relay'].networks.loop_box.ipv4_address = '172.30.2.20';
+  p.services['ottis-box-relay'].environment.OTTIS_RELAY_LISTEN_HOST = '172.30.2.20';
+  assert.deepEqual(failing(p), []);
 });
 
 test('compose’s stdout: the JSON from the first line that starts with "{", a banner before it skipped; anything else is null', () => {

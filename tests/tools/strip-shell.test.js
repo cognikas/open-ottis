@@ -7,6 +7,7 @@ import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveAliases } from './compose-text.js';
 
 const SCRIPT = fileURLToPath(new URL('../../tools/image/strip-shell.mjs', import.meta.url));
 
@@ -128,7 +129,8 @@ describe('removing the shell from the image', () => {
     const lines = dockerfile.trimEnd().split('\n');
     const lastRun = lines.filter((l) => l.startsWith('RUN ')).at(-1);
     assert.equal(lastRun, 'RUN ["node", "/usr/local/lib/ottis-strip-shell.mjs"]', 'the strip is the last RUN, in exec form');
-    const compose = readFileSync(new URL('../../docker-compose.yml', import.meta.url), 'utf8');
+    // as Compose reads it: the healthcheck is an anchor the test tools reuse
+    const compose = resolveAliases(readFileSync(new URL('../../docker-compose.yml', import.meta.url), 'utf8'));
     const service = compose.slice(compose.indexOf('\n  ottis-tools:\n'), compose.indexOf('\n  # Smoke test'));
     assert.match(service, /\n {6}test: \['CMD', 'node', '-e', /, 'the healthcheck is exec form, run by node');
     assert.ok(!service.includes('CMD-SHELL'));
