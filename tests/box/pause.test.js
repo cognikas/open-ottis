@@ -9,6 +9,15 @@ const MESSAGES = 'POST /v1/messages';
 const error500 = (req, res) => sendJson(res, 500, { error: { code: 500, message: 'fake', type: 'server_error' } });
 const endTurn = (req, res) => sendJson(res, 200, { content: [], stop_reason: 'end_turn' });
 
+/** Waits for what a fired timer started (its callback is not awaited). */
+async function until(check, ms = 2_000) {
+  const end = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > end) throw new Error('timed out');
+    await new Promise((r) => setTimeout(r, 5));
+  }
+}
+
 async function setup(t, overrides) {
   const box = await fakeBox(overrides);
   const key = keyFile();
@@ -73,6 +82,40 @@ describe('the pause after 3 box faults', () => {
 
     assert.equal((await client.call(input('loop'))).ok, true);
     assert.deepEqual(box.paths().slice(before + 6), [MESSAGES], 'the good probe was the health check; the prefix is cached');
+  });
+
+  test('a client that only reads the status (the loop, restarted while paused) starts the probe and lifts the pause', async (t) => {
+    const { box, key } = await setup(t);
+    const { client, state, timers } = makeClient({ lan: box.url, key: key.file, holder: 'loop' });
+    assert.deepEqual(await client.status(), { paused: false, failures: 0, cause: null });
+    assert.equal(timers.active, 0, 'no pause, no timer');
+
+    // Paused by another process before this one started; this client has made no call.
+    state.docs.set('health', { _id: 'health', failures: 3, paused: true, cause: 'failures' });
+    assert.deepEqual(await client.status(), { paused: true, failures: 3, cause: 'failures' });
+    assert.equal(timers.active, 1, 'seeing the pause starts the probe timer');
+    assert.deepEqual(timers.intervals, [60_000]);
+    await client.status();
+    assert.equal(timers.active, 1, 'one timer, however often the status is read');
+    assert.equal(box.requests.length, 0, 'reading the status sends nothing');
+
+    timers.fire();
+    await until(() => timers.active === 0);
+    assert.deepEqual(box.paths(), ['GET /health'], 'the timer probed: /health passed');
+    assert.deepEqual(await client.status(), { paused: false, failures: 0, cause: null }, 'the pause lifted');
+  });
+
+  test('an auth pause seen only through the status: the timer\'s probe is keyed, and lifts it', async (t) => {
+    const { box, key } = await setup(t);
+    const { client, state, timers } = makeClient({ lan: box.url, key: key.file, holder: 'loop' });
+    state.docs.set('health', { _id: 'health', failures: 0, paused: true, cause: 'auth' });
+    assert.deepEqual(await client.status(), { paused: true, failures: 0, cause: 'auth' });
+    assert.equal(timers.active, 1);
+    timers.fire();
+    await until(() => timers.active === 0);
+    assert.deepEqual(box.paths(), ['GET /health', 'POST /v1/messages/count_tokens']);
+    assert.equal(box.requests[1].headers['x-api-key'], FAKE_KEY, 'with this process\'s key');
+    assert.equal((await client.status()).paused, false);
   });
 
   test('a success ends the run: fail, fail, ok, fail, fail is not a pause', async (t) => {
@@ -168,11 +211,12 @@ describe('the pause after 3 box faults', () => {
 
   test('Mongo down: unavailable (state), nothing sent, nothing counted', async (t) => {
     const { box, key } = await setup(t);
-    const { client, state } = makeClient({ lan: box.url, key: key.file });
+    const { client, state, timers } = makeClient({ lan: box.url, key: key.file });
     state.failWhen = () => true;
     assert.deepEqual(await client.call(input('loop')), { ok: false, code: 'box-unavailable', kind: 'loop', reason: 'state' });
     assert.deepEqual(box.requests, []);
     assert.equal(await client.status(), null);
+    assert.equal(timers.active, 0, 'an unknown state starts no probe');
     assert.deepEqual(await client.probe(), { paused: null });
   });
 });

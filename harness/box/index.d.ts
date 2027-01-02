@@ -112,7 +112,7 @@ export interface BoxClient {
   call(input: BoxCallInput): Promise<BoxResult>;
   /** While paused: one probe; a good one resumes. null: unknown. */
   probe(): Promise<{ paused: boolean | null }>;
-  /** The shared health record; null when Mongo does not answer. */
+  /** The shared health record; null when Mongo does not answer. A pause seen here starts the probe timer. */
   status(): Promise<BoxHealth | null>;
   /** Stops the probe timer. */
   close(): void;
