@@ -1,11 +1,12 @@
 // tools/image/strip-shell.mjs, the image's last step, on a temporary tree shaped like alpine's (symlink cases skipped
-// where symlinks cannot be made) or with hard-linked applets; nothing the service runs needs a shell.
+// where symlinks cannot be made) or with hard-linked applets; a copy outside the temp folder, or an argument, is refused;
+// nothing the service runs needs a shell.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveAliases } from './compose-text.js';
 
@@ -38,13 +39,15 @@ function tree() {
   return { root, script };
 }
 
-const run = (script, root) => spawnSync(process.execPath, [script, root], { encoding: 'utf8' });
+// The script takes its root from where it sits: each test runs a copy placed in its temporary tree.
+const run = (script, { args = [], env } = {}) =>
+  spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', ...(env && { env: { ...process.env, ...env } }) });
 
 describe('removing the shell from the image', () => {
   test('busybox and every applet link go, node stays, the script deletes itself', { skip: (process.platform === 'win32' && 'absolute applet links are POSIX paths') || (!canSymlink() && 'symlinks cannot be made here') }, () => {
     const { root, script } = tree();
     try {
-      const r = run(script, root);
+      const r = run(script);
       assert.equal(r.status, 0, r.stderr);
       assert.match(r.stdout, /busybox and 4 applet link\(s\) removed; no shell left/);
       assert.deepEqual(readdirSync(join(root, 'bin')), []);
@@ -67,7 +70,7 @@ describe('removing the shell from the image', () => {
       linkSync(join(root, 'bin/busybox'), join(root, 'usr/bin/env'));
       const script = join(root, 'strip.mjs');
       copyFileSync(SCRIPT, script);
-      const r = run(script, root);
+      const r = run(script);
       assert.equal(r.status, 0, r.stderr);
       assert.match(r.stdout, /busybox and 2 applet link\(s\) removed/);
       assert.deepEqual(readdirSync(join(root, 'bin')), []);
@@ -87,7 +90,7 @@ describe('removing the shell from the image', () => {
       writeFileSync(join(root, 'usr/bin/ash'), 'another shell');
       const script = join(root, 'strip.mjs');
       copyFileSync(SCRIPT, script);
-      const r = run(script, root);
+      const r = run(script);
       assert.equal(r.status, 1);
       assert.match(r.stderr, /still here: usr.bin.ash/);
     } finally {
@@ -100,7 +103,7 @@ describe('removing the shell from the image', () => {
     try {
       const script = join(root, 'strip.mjs');
       copyFileSync(SCRIPT, script);
-      const r = run(script, root);
+      const r = run(script);
       assert.equal(r.status, 1);
       assert.match(r.stderr, /no busybox/);
     } finally {
@@ -108,19 +111,118 @@ describe('removing the shell from the image', () => {
     }
   });
 
-  test('a root other than / or a temp folder is refused before anything is read', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'ottis-strip-'));
+  test('a copy outside the temp folder is refused before anything is read', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ottis-strip-'));
     try {
-      const script = join(dir, 'strip.mjs');
+      mkdirSync(join(root, 'bin'));
+      writeFileSync(join(root, 'bin/busybox'), 'fake busybox');
+      const script = join(root, 'strip.mjs');
       copyFileSync(SCRIPT, script);
-      // A folder that does not exist: even without the check, nothing would be touched.
-      const r = run(script, join(homedir(), 'ottis-strip-shell-not-a-root'));
+      // The same copy, with the OS temp folder pointed elsewhere: the copy's folder is no longer inside it.
+      const elsewhere = join(root, 'elsewhere');
+      mkdirSync(elsewhere);
+      const r = run(script, { env: { TMPDIR: elsewhere, TMP: elsewhere, TEMP: elsewhere } });
       assert.equal(r.status, 1);
-      assert.match(r.stderr, /refusing root/);
+      assert.match(r.stderr, /refusing to run from/);
+      assert.ok(existsSync(join(root, 'bin/busybox')), 'busybox is untouched');
       assert.ok(existsSync(script), 'the script did not delete itself');
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  test('an argument is refused before anything is read', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ottis-strip-'));
+    try {
+      mkdirSync(join(root, 'bin'));
+      writeFileSync(join(root, 'bin/busybox'), 'fake busybox');
+      const script = join(root, 'strip.mjs');
+      copyFileSync(SCRIPT, script);
+      const r = run(script, { args: [root] });
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /takes no arguments/);
+      assert.ok(existsSync(join(root, 'bin/busybox')), 'busybox is untouched');
+      assert.ok(existsSync(script), 'the script did not delete itself');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test('the copy in the repo is refused', { skip: SCRIPT.startsWith(realpathSync(tmpdir()) + sep) && 'the checkout is inside the temp folder' }, () => {
+    const r = run(SCRIPT);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /refusing to run from/);
+    assert.ok(existsSync(SCRIPT), 'the script did not delete itself');
+  });
+
+  test('run from stdin, it refuses before anything is read', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ottis-strip-'));
+    try {
+      mkdirSync(join(root, 'bin'));
+      writeFileSync(join(root, 'bin/busybox'), 'fake busybox');
+      // Its folder would be the working directory, here a temp tree.
+      const r = spawnSync(process.execPath, ['--input-type=module'], { input: readFileSync(SCRIPT, 'utf8'), cwd: root, encoding: 'utf8' });
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /run it as a file/);
+      assert.ok(existsSync(join(root, 'bin/busybox')), 'busybox is untouched');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test('a folder of the tree that links outside it is refused, and nothing outside is touched', () => {
+    const base = mkdtempSync(join(tmpdir(), 'ottis-strip-'));
+    try {
+      const root = join(base, 'tree');
+      const outside = join(base, 'outside');
+      mkdirSync(root);
+      mkdirSync(join(outside, 'bin'), { recursive: true });
+      writeFileSync(join(outside, 'bin/busybox'), 'fake busybox');
+      linkSync(join(outside, 'bin/busybox'), join(outside, 'bin/sh'));
+      symlinkSync(join(outside, 'bin'), join(root, 'bin'), 'junction'); // a junction on Windows needs no privilege
+      const script = join(root, 'strip.mjs');
+      copyFileSync(SCRIPT, script);
+      const r = run(script);
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /leads outside/);
+      assert.deepEqual(readdirSync(join(outside, 'bin')).sort(), ['busybox', 'sh']);
+      assert.ok(existsSync(script), 'the script did not delete itself');
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  test('a copy reached through a link is judged by its real folder, even with --preserve-symlinks-main', () => {
+    // From the real temp folder (macOS's is behind /var -> /private/var), so only the real path of the copy refuses it.
+    const base = mkdtempSync(join(realpathSync(tmpdir()), 'ottis-strip-'));
+    try {
+      // The temp folder is `zone`; the copy sits outside it and is reached through a link inside it.
+      const zone = join(base, 'zone');
+      const outside = join(base, 'outside');
+      mkdirSync(zone);
+      mkdirSync(join(outside, 'bin'), { recursive: true });
+      writeFileSync(join(outside, 'bin/busybox'), 'fake busybox');
+      copyFileSync(SCRIPT, join(outside, 'strip.mjs'));
+      symlinkSync(outside, join(zone, 'link'), 'junction');
+      const r = spawnSync(process.execPath, ['--preserve-symlinks-main', join(zone, 'link', 'strip.mjs')], {
+        encoding: 'utf8',
+        env: { ...process.env, TMPDIR: zone, TMP: zone, TEMP: zone },
+      });
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /refusing to run from/);
+      assert.ok(existsSync(join(outside, 'bin/busybox')), 'busybox is untouched');
+      assert.ok(existsSync(join(outside, 'strip.mjs')), 'the script did not delete itself');
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  test('the script runs against / only from the path the Dockerfile copies it to', () => {
+    const dockerfile = readFileSync(new URL('../../tools/Dockerfile', import.meta.url), 'utf8');
+    const copy = /^COPY tools\/image\/strip-shell\.mjs (\S+)$/m.exec(dockerfile);
+    assert.ok(copy, 'the Dockerfile copies the script');
+    assert.ok(readFileSync(SCRIPT, 'utf8').includes(`const IMAGE_COPY = '${copy[1]}';`), `IMAGE_COPY is ${copy[1]}`);
+    assert.ok(dockerfile.includes(`RUN ["node", "${copy[1]}"]`), 'and the build runs that copy');
   });
 
   test('nothing at run time needs a shell: exec-form CMD and healthcheck, and no process started by the service', () => {
